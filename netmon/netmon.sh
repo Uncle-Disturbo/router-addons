@@ -9,7 +9,7 @@
 #                  status | remount | clear
 # =====================================================================
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 # NM_*: percorsi alternativi, usati solo dai test in locale
 ADDON_DIR="${NM_ADDON:-/jffs/addons/netmon}"
 SCRIPT_PATH="$ADDON_DIR/netmon.sh"
@@ -541,6 +541,17 @@ write_history() {
 	mv -f "$WEB_DIR/history.js.tmp" "$WEB_DIR/history.js"
 }
 
+# ultima ora secondo per secondo, per il CSV di 1 ora (ogni minuto, in RAM:
+# la pagina aggiunge i secondi piu' recenti da status.js)
+write_seconds() {
+	{
+		printf 'var nm_sec={"time":%s,"samples":[' "$NOW"
+		tail -n 3700 "$SAMPLES" | awk -v from=$((NOW - 3600)) "$AWK_JSON"'$1 > from { printf "%s[%d,%s,%s,%s,%d,%d]", (n++ ? "," : ""), $1, rtt($2), rtt($3), rtt($4), $5, $6 }'
+		printf ']};\n'
+	} > "$WEB_DIR/seconds.js.tmp"
+	mv -f "$WEB_DIR/seconds.js.tmp" "$WEB_DIR/seconds.js"
+}
+
 # aggregati orari (cambiano una volta all'ora)
 write_hourly() {
 	{
@@ -601,6 +612,7 @@ cycle() {
 			refresh_gw_bg          # dopo una riconnessione il gateway puo' cambiare
 		fi
 		write_history
+		write_seconds
 	fi
 	[ $((TICK % 2)) -eq 0 ] && write_status
 	if [ $((TICK % 300)) -eq 0 ]; then
@@ -636,7 +648,7 @@ run_daemon() {
 	NOW=$(date +%s); LAST_MIN=0; LAST_HOUR=$((NOW / 3600))
 	update_baseline
 	build_events_js; build_matches_js; build_devices_js
-	write_history; write_hourly
+	write_history; write_seconds; write_hourly
 	log "Daemon avviato (v$VERSION): gateway ${GW_IP:-?}, Internet $CFG_TARGET, WAN $WAN_IF"
 	while true; do
 		if [ -f "$RELOAD_FLAG" ]; then

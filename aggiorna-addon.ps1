@@ -1,12 +1,14 @@
 # Aggiorna Geo-Filter, Monitor Linea e Game Mode sul router (GT-AX11000 Pro).
-# Uso (da D:\Cloude Code):  .\aggiorna-addon.ps1
+# Uso (dalla cartella degli addon):  .\aggiorna-addon.ps1 -Router User@192.168.50.1
+# Sostituisci User con il nome utente del router e l'IP con quello del tuo router.
 # La password del router viene chiesta due volte (scp e ssh).
 # Le impostazioni restano: "install" non sovrascrive i valori gia' salvati
 # e non duplica gli hook in /jffs/scripts.
+param([string]$Router = "User@192.168.50.1")
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
-$router = "Admin@192.168.50.1"
+$router = $Router
 
 $files = @(
     "geofilter/geofilter.sh", "geofilter/geofilter.asp",

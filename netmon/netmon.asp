@@ -77,7 +77,7 @@ var NM_EN = {
 	s_gw: "ISP gateway", s_gw_h: "<b>auto</b> = first hop outside your home (if the router is behind a modem, the hop after the modem).",
 	s_thr: "Lag threshold", s_thr_u: "ms above idle ping",
 	s_speed: "Line speed", s_speed_h: "0 = estimated from the peak seen in the last 24 hours. Used to tell when the line is saturated.",
-	b_apply: "Apply", b_csv: "Download 24h CSV", b_clear: "Clear history",
+	b_apply: "Apply", b_csv: "Download 24h CSV", b_csv1: "Download 1h CSV", tt_csv1: "Last hour, one row per second", b_clear: "Clear history",
 	note: "The router pings the gateway, the Internet and the game server once a second. Many game servers do not answer ping: " +
 		"in that case the \"Game server\" line stays empty and the Internet ping is what counts."
 };
@@ -89,8 +89,9 @@ function applyLang() {
 		if (t === undefined) return;
 		if (e.tagName === "INPUT") e.value = t; else e.innerHTML = t;
 	});
+	[].forEach.call(document.querySelectorAll("[data-t-title]"), function (e) { e.title = NM_EN[e.getAttribute("data-t-title")] || e.title; });
 }
-var NM_URL = { status: "/user/netmon/status.js", hist: "/user/netmon/history.js", hourly: "/user/netmon/hourly.js" };
+var NM_URL = { status: "/user/netmon/status.js", hist: "/user/netmon/history.js", hourly: "/user/netmon/hourly.js", sec: "/user/netmon/seconds.js" };
 var NM_CAUSES = {
 	bloat_down: { t: LT("Linea satura in download", "Line saturated (download)"), c: "#e67e22" },
 	bloat_up:   { t: LT("Linea satura in upload", "Line saturated (upload)"), c: "#e74c3c" },
@@ -573,20 +574,45 @@ function downloadCSV() {
 		"partita_medio_ms", "partita_jitter_ms", "partita_persi_%", "download_medio_kbps", "upload_medio_kbps", "download_max_kbps", "upload_max_kbps"]
 		: ["datetime", "gateway_min_ms", "gateway_avg_ms", "internet_min_ms", "internet_avg_ms", "internet_max_ms", "internet_jitter_ms", "internet_loss_%",
 		"match_avg_ms", "match_jitter_ms", "match_loss_%", "download_avg_kbps", "upload_avg_kbps", "download_max_kbps", "upload_max_kbps"];
-	/* Excel italiano: separatore ";" e virgola decimale; inglese: "," e punto */
-	var sep = NM_IT ? ";" : ",";
-	var lines = [head.join(sep)], from = hist.minutes[hist.minutes.length - 1][0] - 86400;
+	var rows = [], from = hist.minutes[hist.minutes.length - 1][0] - 86400;
 	hist.minutes.forEach(function (r) {
 		if (r[0] <= from) return;   /* il file del router puo' tenere qualche ora in piu' */
-		var d = new Date(r[0] * 1000);
-		lines.push([d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + hm(r[0])].concat(r.slice(1).map(function (x) {
-			return x === null ? "" : (NM_IT ? String(x).replace(".", ",") : String(x));
-		})).join(sep));
+		rows.push([ymd(r[0]) + " " + hm(r[0])].concat(r.slice(1).map(csvNum)));
 	});
+	saveCSV(LT("monitor-linea-24h.csv", "line-monitor-24h.csv"), head, rows);
+}
+/* Excel italiano: separatore ";" e virgola decimale; inglese: "," e punto */
+function csvNum(x) { return x === null ? "" : (NM_IT ? String(x).replace(".", ",") : String(x)); }
+function ymd(t) { var d = new Date(t * 1000); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function saveCSV(name, head, rows) {
+	var sep = NM_IT ? ";" : ",";
+	var lines = [head.join(sep)].concat(rows.map(function (r) { return r.join(sep); }));
 	var a = document.createElement("a");
 	a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));
-	a.download = LT("monitor-linea-24h.csv", "line-monitor-24h.csv"); document.body.appendChild(a); a.click(); document.body.removeChild(a);
+	a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
 	setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+}
+/* ultima ora secondo per secondo: seconds.js (scritto dal router ogni minuto)
+   piu' i secondi successivi presi da status.js */
+function downloadCSV1h() {
+	loadScript(NM_URL.sec, function () {
+		var sm = (window.nm_sec && window.nm_sec.samples) || [], lastT = sm.length ? sm[sm.length - 1][0] : 0;
+		if (st) sm = sm.concat(st.samples.filter(function (r) { return r[0] > lastT; }));
+		if (!sm.length) { alert(LT("Nessun dato ancora", "No data yet")); return; }
+		var t1 = sm[sm.length - 1][0], ev = st ? st.events.slice() : [];
+		if (st && st.bloat) ev.push([st.bloat.since, t1 + 1]);
+		var lost = LT("perso", "lost");
+		function ping(v) { return v === null ? "" : (v < 0 ? lost : csvNum(v)); }
+		var rows = sm.filter(function (r) { return r[0] > t1 - 3600; }).map(function (r) {
+			var lag = ev.some(function (e) { return r[0] >= e[0] && r[0] <= e[1]; });
+			return [ymd(r[0]) + " " + hms(r[0]), ping(r[1]), ping(r[2]), ping(r[3]), r[4], r[5], lag ? 1 : 0];
+		});
+		var head = NM_IT ? ["data_ora", "gateway_ms", "internet_ms", "partita_ms", "download_kbps", "upload_kbps", "lag"]
+			: ["datetime", "gateway_ms", "internet_ms", "match_ms", "download_kbps", "upload_kbps", "lag"];
+		var d = new Date(t1 * 1000), stamp = ymd(t1).replace(/-/g, "") + "-" + pad(d.getHours()) + pad(d.getMinutes());
+		saveCSV(LT("monitor-linea-1h-", "line-monitor-1h-") + stamp + ".csv", head, rows);
+	}, function () { alert(LT("Dati dell'ultima ora non disponibili: aggiorna il monitor sul router e riprova tra un minuto.",
+		"Last-hour data not available: update the monitor on the router and try again in a minute.")); });
 }
 
 /* gruppo di pulsanti con uno solo attivo */
@@ -755,6 +781,7 @@ il router registra un <b>evento di lag</b>, ne indica la causa e il dispositivo 
 </table>
 <div class="apply_gen">
 	<input type="button" class="button_gen" value="Applica" data-t="b_apply" onclick="applySettings();">
+	<input type="button" class="button_gen" value="Scarica CSV 1h" data-t="b_csv1" onclick="downloadCSV1h();" title="Ultima ora, un dato al secondo" data-t-title="tt_csv1">
 	<input type="button" class="button_gen" value="Scarica CSV 24h" data-t="b_csv" onclick="downloadCSV();">
 	<input type="button" class="button_gen" value="Azzera storico" data-t="b_clear" onclick="clearHistory();">
 </div>

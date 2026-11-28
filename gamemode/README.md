@@ -40,8 +40,6 @@ If hardware acceleration hides the traffic of a connection (bytes not moving but
 - Guest networks (`br1`, `br2`…) are not limited in download.
 - If the firewall or the WAN restarts, the daemon puts rules and queues back within 30 s. If it cannot, it pauses and retries every minute.
 - If an iptables/ipset/tc command fails, the page shows a warning with the command; details are in the log.
-- Not yet tested on real hardware.
-
 ## Installation
 See the step-by-step guide in the [main README](../README.md#installation-windows-terminal-step-by-step).
 The **Game Mode** page appears next to Geo-Filter (Game menu). Reload the browser with Ctrl+F5.

@@ -127,7 +127,7 @@ You need:
 - an ASUS router with **Asuswrt-Merlin 3006.102.x** (tested on the GT-AX11000 Pro);
 - a Windows 10 or 11 PC on the same network. Windows already includes the `ssh` and `scp` commands.
 
-In the commands below, the router is `192.168.50.1` and the user name is `admin`. Replace them with your router's address and the user name you use to log in to its web page. The user name is case-sensitive.
+In the commands below, the router is `192.168.50.1` and the user name is `User`. Replace them with your router's address and the user name you use to log in to its web page. The user name is case-sensitive.
 
 ### Step 1: Prepare the router
 
@@ -187,7 +187,7 @@ cd router-addons-main
 Run this once in the Terminal window. The next commands use it, so keep the same window open.
 
 ```powershell
-$router = "admin@192.168.50.1"
+$router = "User@192.168.50.1"
 ```
 
 ### Step 5: Copy the add-ons to the router
@@ -245,10 +245,10 @@ Tip: give the console a fixed IP address (**LAN → DHCP Server → Manually ass
 After downloading a new version (`git pull`, or a new ZIP), run the update script from the add-ons folder:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\aggiorna-addon.ps1
+powershell -ExecutionPolicy Bypass -File .\aggiorna-addon.ps1 -Router User@192.168.50.1
 ```
 
-It copies the files, stops the add-ons, reinstalls them and starts them again. Your settings are kept. The script uses `Admin@192.168.50.1`; if your router is different, edit the `$router` line at the top of the script first.
+It copies the files, stops the add-ons, reinstalls them and starts them again. Your settings are kept. Replace `User@192.168.50.1` with your router's user name and address, as in Step 4.
 
 ### Uninstalling
 
@@ -279,8 +279,6 @@ The second command also deletes the Line Monitor history.
 - IPv4 only.
 - IP geolocation is not perfect: cloud servers (Azure, AWS) are sometimes placed at the company's headquarters instead of the data center.
 - Geo-Filter and Line Monitor send the IP addresses of game servers and players to ip-api.com to find their location.
-- Game Mode has not yet been tested on real hardware.
-
 ## Other files
 
 `geofilter/gui`, `GeoFilter.ps1` and the `GeoFilter-*.bat` files are optional Windows tools for the Geo-Filter of a **NetDuma R2** router (DumaOS). The ASUS add-on does not need them.
