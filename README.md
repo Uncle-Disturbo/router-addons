@@ -161,11 +161,11 @@ cd $HOME\Downloads
 ```
 
 ```powershell
-git clone https://github.com/Uncle-Disturbo/router-addons.git
+git clone https://github.com/Uncle-Disturbo/router-geofilter.git
 ```
 
 ```powershell
-cd router-addons
+cd router-geofilter
 ```
 
 **Option B, without Git**: on the GitHub page click **Code → Download ZIP**, then:
@@ -175,11 +175,11 @@ cd $HOME\Downloads
 ```
 
 ```powershell
-Expand-Archive router-addons-main.zip -DestinationPath .
+Expand-Archive router-geofilter-main.zip -DestinationPath .
 ```
 
 ```powershell
-cd router-addons-main
+cd router-geofilter-main
 ```
 
 ### Step 4: Set the router address
