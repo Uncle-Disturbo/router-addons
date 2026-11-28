@@ -27,6 +27,11 @@ It tells you **when** ping rises, **by how much**, **why** and **who** in the ho
 - **When the line is worst**: average ping per hour of the day over the last 7 or 30 days,
   with the best and worst hour to play.
 - **Download 24h CSV**: minute-by-minute data, opens in Excel.
+- **Download 1h CSV**: the last hour, one row per second: gateway, Internet and match ping
+  (`lost` / `perso` when a packet is lost, empty when not measured), download and upload in kbps,
+  and a `lag` column (1 during a lag event). The file name includes date and time
+  (`line-monitor-1h-YYYYMMDD-HHMM.csv`), so several downloads do not overwrite each other.
+  The router refreshes these data every minute (in RAM, no flash writes); the page adds the most recent seconds.
 
 ## Language
 The page is in **Italian** if the router interface is in Italian, otherwise in **English**
