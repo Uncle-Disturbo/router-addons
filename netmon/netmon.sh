@@ -1,0 +1,865 @@
+#!/bin/sh
+# =====================================================================
+#  Monitor Linea per Asuswrt-Merlin 3006.102.x
+#  Ping e jitter in tempo reale (gateway del provider, Internet, server
+#  della partita), banda WAN, eventi di lag/bufferbloat con la causa e
+#  il dispositivo che li provoca, storico partite e storico orario.
+#
+#  Uso:  netmon.sh install | uninstall | start | stop | restart
+#                  status | remount | clear
+# =====================================================================
+
+VERSION="1.2.0"
+# NM_*: percorsi alternativi, usati solo dai test in locale
+ADDON_DIR="${NM_ADDON:-/jffs/addons/netmon}"
+SCRIPT_PATH="$ADDON_DIR/netmon.sh"
+PAGE_SRC="$ADDON_DIR/netmon.asp"
+DATA_DIR="$ADDON_DIR/data"             # su JFFS: sopravvive al riavvio
+WEB_DIR="${NM_WEB:-/www/user/netmon}"  # servito come /user/netmon/
+TMP_DIR="${NM_TMP:-/tmp/netmon}"
+CT_FILE="${NM_CT:-/proc/net/nf_conntrack}"
+LEASES="${NM_LEASES:-/var/lib/misc/dnsmasq.leases}"
+UPTIME="${NM_UPTIME:-/proc/uptime}"
+SYS_NET="${NM_SYS:-/sys/class/net}"
+
+# Formato dei file: campi separati da spazio. Ping in ms; "-" = perso
+# (o nessun dato), "x" = non misurato, "?" = citta' sconosciuta.
+SAMPLES="$TMP_DIR/samples"   # t gw inet match rx_kbps tx_kbps
+MINUTES="$TMP_DIR/minutes"   # t gwmin gwavg inmin inavg inmax injit inloss mtavg mtjit mtloss rxavg txavg rxmax txmax
+TALKERS="$TMP_DIR/talkers"   # ip down_Bps up_Bps (i primi 8)
+EVENTS="$DATA_DIR/events"    # start end peak base gwpeak gwbase rxmax txmax cause game talker_ip talker_name
+MATCHES="$DATA_DIR/matches"  # start end ip city mtavg mtmin mtmax mtjit mtloss inavg events
+HOURLY="$DATA_DIR/hourly"    # hour_start inavg inmax injit inloss mtavg mtjit events rxavg txavg
+PID_FILE="$TMP_DIR/daemon.pid"
+RELOAD_FLAG="$TMP_DIR/reload"
+GF_HOSTS="/tmp/geofilter/hosts"        # server della partita rilevato dal Geo-Filter (se installato)
+GF_GEO="/tmp/geofilter/geo_cache"
+
+# righe conservate negli storici
+KEEP_SAMPLES=7200; KEEP_MINUTES=1440; KEEP_EVENTS=300; KEEP_MATCHES=300; KEEP_HOURLY=2200
+# soglie (SAT_PCT viene passata anche alla pagina per colorare la banda)
+MATCH_MIN_RATE=2000     # B/s: sotto questa velocita' un flusso UDP non e' una partita
+MATCH_HOLD=20           # s senza traffico prima di considerare finita la partita
+MATCH_MIN_SECS=60       # partite piu' brevi non finiscono nello storico
+SAT_PCT=60              # % della linea oltre cui un lag e' "linea satura" (bufferbloat)
+BAD_N=3                 # ping alti consecutivi che aprono un evento di lag
+GOOD_N=5                # ping normali consecutivi che lo chiudono
+
+[ -f /usr/sbin/helper.sh ] && . /usr/sbin/helper.sh
+
+# --- frammenti awk condivisi ---------------------------------------------
+# Statistiche di ping della serie k: media, min, max, jitter (variazione media
+# tra ping consecutivi) e % persi. Stessa definizione di stats() nella pagina.
+AWK_STATS='
+function acc(k, v) {
+	if (v == "x" || v == "") return
+	sn[k]++
+	if (v == "-") { sl[k]++; return }
+	v += 0; sc[k]++; ss[k] += v
+	if (!(k in smn) || v < smn[k]) smn[k] = v
+	if (!(k in smx) || v > smx[k]) smx[k] = v
+	if (k in spv) { sj[k] += (v > spv[k]) ? v - spv[k] : spv[k] - v; sjn[k]++ }
+	spv[k] = v
+}
+function f1(x) { return sprintf("%.1f", x) }
+function avg(k) { return sc[k] ? f1(ss[k] / sc[k]) : "-" }
+function vmin(k) { return sc[k] ? f1(smn[k]) : "-" }
+function vmax(k) { return sc[k] ? f1(smx[k]) : "-" }
+function jit(k) { return sjn[k] ? f1(sj[k] / sjn[k]) : "-" }
+function loss(k) { return sn[k] ? f1(sl[k] * 100 / sn[k]) : "-" }
+'
+# Valori per JSON: i segnaposto diventano null; rtt(): "-" (perso) diventa -1.
+# place(): "Kuala_Lumpur,MY" -> "Kuala Lumpur, MY" (testo pronto per la pagina).
+AWK_JSON='
+function num(x) { return (x == "-" || x == "x" || x == "?" || x == "") ? "null" : x + 0 }
+function rtt(x) { return (x == "-") ? -1 : num(x) }
+function str(x) { return (x == "-" || x == "?" || x == "") ? "null" : "\"" x "\"" }
+function place(x) { if (x == "?" || x == "-" || x == "") return "null"; gsub(/_/, " ", x); sub(/,/, ", ", x); return "\"" x "\"" }
+'
+# Tabella DHCP: v4() scarta le righe "duid" e i lease IPv6; lname() tiene solo
+# caratteri sicuri nel nome ("" se assente). Finisce con a capo: segue il programma.
+AWK_LEASE='
+function v4(ip) { return ip ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ }
+function lname(n) { gsub(/[^A-Za-z0-9._-]/, "", n); return n }
+'
+
+log() {
+	logger -t "NetMon" "$*" 2>/dev/null
+	[ -t 1 ] && echo "NetMon: $*"
+	return 0    # senza terminale il test qui sopra vale 1: chi finisce con log restituirebbe errore
+}
+
+setting() {
+	_v="$(am_settings_get "netmon_$1" 2>/dev/null)"
+	[ -z "$_v" ] && _v="$2"
+	printf '%s' "$_v"
+}
+
+is_ip() {
+	echo "$1" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$'
+}
+
+is_int() {
+	echo "$1" | grep -qE '^[0-9]+$'
+}
+
+# IP WAN privato = router dietro un modem. Il CGNAT (100.64/10) non conta:
+# con un IP CGNAT il gateway WAN e' gia' il provider.
+is_private() {
+	case "$1" in
+		10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) return 0 ;;
+	esac
+	return 1
+}
+
+# Tiene le ultime N righe. Riscrive il file solo quando supera N del 10%:
+# meno scritture sulla flash JFFS.
+trim_file() {
+	[ "$(wc -l < "$1")" -gt $(($2 + $2 / 10)) ] || return 0
+	tail -n "$2" "$1" > "$1.new" && mv -f "$1.new" "$1"
+}
+
+load_config() {
+	CFG_ENABLED="$(setting enabled 1)"
+	CFG_DEV="$(setting dev '')"
+	is_ip "$CFG_DEV" || CFG_DEV=""
+	CFG_TARGET="$(setting target 1.1.1.1)"
+	is_ip "$CFG_TARGET" || CFG_TARGET="1.1.1.1"
+	CFG_GW="$(setting gw auto)"
+	is_ip "$CFG_GW" || CFG_GW="auto"
+	CFG_THR="$(setting thr 30)"
+	is_int "$CFG_THR" || CFG_THR=30
+	[ "$CFG_THR" -lt 5 ] && CFG_THR=5
+	CFG_DOWN="$(setting down 0)"
+	is_int "$CFG_DOWN" || CFG_DOWN=0
+	CFG_UP="$(setting up 0)"
+	is_int "$CFG_UP" || CFG_UP=0
+	WAN_IF="$(nvram get wan0_ifname 2>/dev/null)"
+	[ -n "$WAN_IF" ] || WAN_IF="eth0"
+	WAN_STATS="$SYS_NET/$WAN_IF/statistics"
+	LAN_IP="$(nvram get lan_ipaddr 2>/dev/null)"
+	[ -n "$LAN_IP" ] || LAN_IP="192.168.50.1"
+	LAN_MASK="$(nvram get lan_netmask 2>/dev/null)"
+	[ -n "$LAN_MASK" ] || LAN_MASK="255.255.255.0"
+}
+
+# Gateway del provider: il primo salto fuori casa. Se il router e' dietro un
+# modem (IP WAN privato) il gateway WAN e' il modem, quindi si prende il salto
+# successivo del traceroute: e' li' che si vede il bufferbloat della linea.
+find_gw() {
+	if [ "$CFG_GW" != "auto" ]; then echo "$CFG_GW"; return; fi
+	_wanip="$(nvram get wan0_ipaddr 2>/dev/null)"
+	_gw="$(nvram get wan0_gateway 2>/dev/null)"
+	_hop=""
+	if is_private "$_wanip"; then
+		_hop="$(traceroute -n -m 4 -w 1 -q 1 "$CFG_TARGET" 2>/dev/null |
+			awk -v m="$_gw" '$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && $2 != m { print $2; exit }')"
+	fi
+	_hop="${_hop:-$_gw}"
+	is_ip "$_hop" && echo "$_hop"
+}
+
+# Ogni ora il gateway viene ricalcolato in background (il traceroute puo'
+# durare qualche secondo): il risultato si legge al minuto successivo.
+refresh_gw_bg() {
+	[ "$CFG_GW" = "auto" ] || return 0
+	( find_gw > "$TMP_DIR/gw.tmp"; mv -f "$TMP_DIR/gw.tmp" "$TMP_DIR/gw.new" ) &
+}
+
+# ---------------------------------------------------------------------
+#  Misure (nel giro di ogni secondo: niente processi in piu' del necessario)
+# ---------------------------------------------------------------------
+ping_bg() {
+	[ -n "$1" ] || return 0
+	ping -c 1 -W 1 "$1" > "$TMP_DIR/p.$2" 2>/dev/null &
+	PING_PIDS="$PING_PIDS $!"
+}
+
+# RTT con un decimale dall'uscita di ping ($1 = nome, $2 = IP pingato):
+# "x" se non c'era nulla da pingare, "-" se non ha risposto.
+ping_result() {
+	RTT="x"
+	[ -n "$2" ] || return 0
+	RTT="-"
+	while read -r _l; do
+		case "$_l" in
+			*time=*)
+				_v="${_l#*time=}"; _v="${_v%% *}"
+				case "$_v" in
+					*.*) _f="${_v#*.}"; RTT="${_v%%.*}.${_f%"${_f#?}"}" ;;
+					*)   RTT="$_v" ;;
+				esac
+				return 0 ;;
+		esac
+	done < "$TMP_DIR/p.$1"
+}
+
+# byte WAN e uptime in centesimi di secondo, senza processi esterni
+read_wan_bytes() {
+	read -r RX 2>/dev/null < "$WAN_STATS/rx_bytes" || RX=0
+	read -r TX 2>/dev/null < "$WAN_STATS/tx_bytes" || TX=0
+	read -r _u _ < "$UPTIME"
+	UPCS="${_u%.*}${_u#*.}"
+}
+
+# kbps dall'ultimo giro. I contatori superano 2^31: con l'aritmetica a 32 bit
+# della shell si usa awk.
+wan_rates() {
+	RXK=0; TXK=0
+	if [ "$MATH64" = "1" ]; then
+		_dt=$((UPCS - PREV_UPCS))
+		if [ "$_dt" -gt 0 ] && [ "$RX" -ge "$PREV_RX" ] && [ "$TX" -ge "$PREV_TX" ]; then
+			RXK=$(( (RX - PREV_RX) * 800 / _dt / 1000 ))
+			TXK=$(( (TX - PREV_TX) * 800 / _dt / 1000 ))
+		fi
+	else
+		# shellcheck disable=SC2046
+		set -- $(awk -v r="$RX" -v pr="$PREV_RX" -v t="$TX" -v pt="$PREV_TX" -v u="$UPCS" -v pu="$PREV_UPCS" 'BEGIN {
+			dt = u - pu; if (dt <= 0 || r < pr || t < pt) { print 0, 0; exit }
+			printf "%d %d\n", (r - pr) * 800 / dt / 1000, (t - pt) * 800 / dt / 1000 }')
+		RXK="${1:-0}"; TXK="${2:-0}"
+	fi
+	PREV_RX="$RX"; PREV_TX="$TX"; PREV_UPCS="$UPCS"
+}
+
+# Legge le connessioni (conntrack): traffico per dispositivo LAN dall'ultimo
+# giro (i contatori byte sono per connessione) e, per il dispositivo da gioco,
+# il flusso UDP con piu' traffico verso una porta remota >= 1024 (la partita:
+# DNS, NTP, QUIC/443 e gli altri servizi standard sono sotto 1024).
+# Scrive TALKERS e imposta TOP_TALKER e CT_MATCH.
+scan_conntrack() {
+	[ -r "$CT_FILE" ] || return 0
+	read -r _upc _ < "$UPTIME"
+	touch "$TMP_DIR/ct_prev"
+	awk -v lanip="$LAN_IP" -v mask="$LAN_MASK" -v dev="$CFG_DEV" -v up="$_upc" -v pt="${CT_PREV_UP:-0}" \
+	    -v newf="$TMP_DIR/ct_prev.new" -v talkf="$TALKERS" -v matchf="$TMP_DIR/ct_match" -v minrate="$MATCH_MIN_RATE" '
+	function ip2n(ip,  o) { split(ip, o, "."); return ((o[1] * 256 + o[2]) * 256 + o[3]) * 256 + o[4] }
+	function islan(ip,  n) { if (ip !~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) return 0; n = ip2n(ip); return n >= lbase && n < lbase + lsize }
+	function priv(ip,  o) {
+		split(ip, o, ".")
+		if (o[1]==10 || o[1]==127 || o[1]==0 || o[1]>=224) return 1
+		if (o[1]==192 && o[2]==168) return 1
+		if (o[1]==172 && o[2]>=16 && o[2]<=31) return 1
+		if (o[1]==169 && o[2]==254) return 1
+		if (o[1]==100 && o[2]>=64 && o[2]<=127) return 1
+		return 0
+	}
+	BEGIN {
+		split(mask, m, "."); lsize = (256 - m[1]) * (256 - m[2]) * (256 - m[3]) * (256 - m[4])
+		if (lsize < 1) lsize = 256
+		lbase = ip2n(lanip); lbase -= lbase % lsize
+		printf "" > newf; printf "" > talkf; printf "" > matchf
+	}
+	FILENAME == ARGV[1] { pu[$1] = $2; pd[$1] = $3; havep = 1; next }
+	$1 == "ipv4" {
+		s1 = d1 = sp1 = dp1 = s2 = ""; b1 = b2 = 0; nb = 0
+		for (i = 4; i <= NF; i++) {
+			p = index($i, "="); if (!p) continue
+			k = substr($i, 1, p - 1); val = substr($i, p + 1)
+			if (k == "src")        { if (s1 == "") s1 = val; else if (s2 == "") s2 = val }
+			else if (k == "dst")   { if (d1 == "") d1 = val }
+			else if (k == "sport") { if (sp1 == "") sp1 = val }
+			else if (k == "dport") { if (dp1 == "") dp1 = val }
+			else if (k == "bytes") { nb++; if (nb == 1) b1 = val + 0; else if (nb == 2) b2 = val + 0 }
+		}
+		if (nb == 0) next
+		# dispositivo LAN: chi ha aperto la connessione o, per quelle in ingresso, chi risponde
+		if (islan(s1) && s1 != lanip)      { d = s1; peer = d1; rport = dp1; ub = b1; db = b2 }
+		else if (islan(s2) && s2 != lanip) { d = s2; peer = s1; rport = sp1; ub = b2; db = b1 }
+		else next
+		if (islan(peer)) next                 # traffico interno alla casa
+		key = $3 "|" s1 "|" sp1 "|" d1 "|" dp1
+		print key, ub, db > newf
+		if (!havep) next
+		if (key in pu) { du = ub - pu[key]; dd = db - pd[key]; if (du < 0) du = 0; if (dd < 0) dd = 0 }
+		else { du = ub; dd = db }            # connessione nata dopo il giro precedente
+		U[d] += du; D[d] += dd
+		if (d == dev && $3 == "udp" && rport + 0 >= 1024 && !priv(peer)) P[peer] += du + dd
+	}
+	END {
+		dt = up - pt
+		if (!havep || pt <= 0 || dt <= 0) exit
+		# i primi 8 dispositivi per traffico (sono pochi: selezione semplice)
+		for (n = 1; n <= 8; n++) {
+			b = ""; bv = 0
+			for (d in U) if (!(d in done) && U[d] + D[d] > bv) { bv = U[d] + D[d]; b = d }
+			if (b == "") break
+			done[b] = 1
+			printf "%s %d %d\n", b, D[b] / dt, U[b] / dt > talkf
+		}
+		b = ""; bv = 0
+		for (p in P) if (P[p] / dt > bv) { bv = P[p] / dt; b = p }
+		if (b != "" && bv >= minrate) print b > matchf
+	}' "$TMP_DIR/ct_prev" "$CT_FILE" 2>/dev/null
+	mv -f "$TMP_DIR/ct_prev.new" "$TMP_DIR/ct_prev" 2>/dev/null
+	CT_PREV_UP="$_upc"
+	read -r TOP_TALKER _ < "$TALKERS" || TOP_TALKER=""
+	read -r CT_MATCH < "$TMP_DIR/ct_match" || CT_MATCH=""
+}
+
+device_name() {
+	awk -v ip="$1" "$AWK_LEASE"'$3 == ip { print lname($4); exit }' "$LEASES" 2>/dev/null
+}
+
+# citta' del server: dalla cache del Geo-Filter oppure una richiesta a ip-api.com
+# (in background, il risultato arriva a uno dei giri successivi)
+match_city() {
+	MATCH_CITY=""
+	[ -s "$GF_GEO" ] && MATCH_CITY="$(awk -v ip="$1" '$1 == ip && $5 != "?" { print $5 "," $4; exit }' "$GF_GEO")"
+	if [ -z "$MATCH_CITY" ] && [ -s "$TMP_DIR/city.$1" ]; then read -r MATCH_CITY < "$TMP_DIR/city.$1"; fi
+	if [ -z "$MATCH_CITY" ] && [ ! -f "$TMP_DIR/city.$1" ]; then
+		touch "$TMP_DIR/city.$1"
+		(
+			curl -s -m 5 "http://ip-api.com/line/$1?fields=status,countryCode,city" 2>/dev/null |
+				awk 'NR == 1 && $0 != "success" { exit } NR == 2 { cc = $0 } NR == 3 { c = $0 }
+				     END { gsub(/[^A-Za-z0-9 ._-]/, "", c); gsub(/ /, "_", c); gsub(/[^A-Z]/, "", cc); if (c != "") print c "," cc }' \
+				> "$TMP_DIR/city.$1.new"
+			mv -f "$TMP_DIR/city.$1.new" "$TMP_DIR/city.$1"
+		) &
+	fi
+	MATCH_PLACE="null"
+	[ -n "$MATCH_CITY" ] && MATCH_PLACE="$(echo "$MATCH_CITY" | awk "$AWK_JSON"'{ print place($0) }')"
+}
+
+# Server della partita: quello marcato dal Geo-Filter (se attivo), altrimenti
+# il flusso UDP con piu' traffico del dispositivo da gioco.
+# Geo-Filter, /tmp/geofilter/hosts: $1 ip, $4 dispositivo, $10 ultima volta visto, $11 tipo
+update_match() {
+	_ip=""; _src=""
+	if [ -s "$GF_HOSTS" ]; then
+		_ip="$(awk -v now="$NOW" -v dev="$CFG_DEV" '$11 == "match" && now - $10 <= 10 && (dev == "" || $4 == dev) { print $1; exit }' "$GF_HOSTS")"
+		[ -n "$_ip" ] && _src="geofilter"
+	fi
+	if [ -z "$_ip" ] && [ -n "$CT_MATCH" ]; then _ip="$CT_MATCH"; _src="auto"; fi
+	if [ -n "$_ip" ]; then
+		if [ "$_ip" != "$MATCH_IP" ]; then
+			finish_match
+			MATCH_IP="$_ip"; MATCH_SINCE="$NOW"; MATCH_PINGOK=0; MATCH_CITY=""
+			log "Partita rilevata: server $_ip ($_src)"
+		fi
+		MATCH_SRC="$_src"; MATCH_SEEN="$NOW"
+		[ -n "$MATCH_CITY" ] || match_city "$_ip"
+	elif [ -n "$MATCH_IP" ] && [ $((NOW - MATCH_SEEN)) -gt "$MATCH_HOLD" ]; then
+		finish_match
+	fi
+}
+
+# Chiude la partita in corso e la salva nello storico (se e' durata abbastanza)
+finish_match() {
+	[ -n "$MATCH_IP" ] || return 0
+	_s="$MATCH_SINCE"; _e="$MATCH_SEEN"
+	if [ $((_e - _s)) -ge "$MATCH_MIN_SECS" ]; then
+		awk -v s="$_s" -v e="$_e" -v ip="$MATCH_IP" -v city="${MATCH_CITY:-?}" "$AWK_STATS"'
+		FILENAME == ARGV[1] { if ($1 >= s && $1 <= e) ev++; next }
+		$1 >= s && $1 <= e { acc(0, $4); acc(1, $3) }
+		END { printf "%d %d %s %s %s %s %s %s %s %s %d\n", s, e, ip, city, avg(0), vmin(0), vmax(0), jit(0), loss(0), avg(1), ev + 0 }
+		' "$EVENTS" "$SAMPLES" >> "$MATCHES"
+		trim_file "$MATCHES" "$KEEP_MATCHES"
+		build_matches_js
+		log "Partita finita: server $MATCH_IP, $(((_e - _s) / 60)) min"
+	fi
+	MATCH_IP=""; MATCH_CITY=""; MATCH_PLACE="null"; MATCH_SRC=""; MATCH_SINCE=0
+}
+
+# ---------------------------------------------------------------------
+#  Eventi di lag (bufferbloat)
+# ---------------------------------------------------------------------
+
+# Ping minimo dell'ultima ora (gateway e Internet): e' la latenza "a vuoto"
+update_baseline() {
+	# shellcheck disable=SC2046
+	set -- $(tail -n 330 "$SAMPLES" | awk -v now="$NOW" '
+	function low(v, cur) { return (v != "x" && v != "-" && (cur == "" || v + 0 < cur)) ? v + 0 : cur }
+	FILENAME == ARGV[1] { if (now - $1 <= 3600) { g = low($2, g); i = low($4, i) } next }
+	now - $1 <= 300 { g = low($2, g); i = low($3, i) }
+	END { printf "%d %d\n", (g == "" ? 0 : g + 0.5), (i == "" ? 0 : i + 0.5) }' "$MINUTES" -)
+	BASE_GW="${1:-0}"; BASE_IN="${2:-0}"
+}
+
+# Un evento inizia dopo BAD_N ping Internet consecutivi sopra base+soglia e
+# finisce dopo GOOD_N ping normali. La causa si decide alla fine.
+bloat_check() {
+	case "$R_IN" in x|-|'') return 0 ;; esac
+	[ "$BASE_IN" -gt 0 ] || return 0
+	_v="${R_IN%.*}"
+	if [ "$_v" -gt $((BASE_IN + CFG_THR)) ]; then
+		BAD=$((BAD + 1)); GOOD=0
+		if [ "$BLOAT" = "0" ] && [ "$BAD" -ge "$BAD_N" ]; then
+			BLOAT=1; EV_START=$((NOW - BAD_N + 1)); EV_PEAK=0; EV_GWPEAK=0; EV_RX=0; EV_TX=0
+			EV_TALK=""; EV_GAME=0; EV_BASE="$BASE_IN"; EV_GWBASE="$BASE_GW"
+		fi
+	else
+		GOOD=$((GOOD + 1)); BAD=0
+		[ "$BLOAT" = "1" ] && [ "$GOOD" -ge "$GOOD_N" ] && end_event
+	fi
+	[ "$BLOAT" = "1" ] || return 0
+	if [ "$_v" -gt "$EV_PEAK" ]; then
+		EV_PEAK="$_v"
+		EV_TALK="$TOP_TALKER"         # il dispositivo piu' attivo nel momento peggiore
+	fi
+	case "$R_GW" in x|-|'') ;; *) [ "${R_GW%.*}" -gt "$EV_GWPEAK" ] && EV_GWPEAK="${R_GW%.*}" ;; esac
+	[ "$RXK" -gt "$EV_RX" ] && EV_RX="$RXK"
+	[ "$TXK" -gt "$EV_TX" ] && EV_TX="$TXK"
+	[ -n "$MATCH_IP" ] && EV_GAME=1
+}
+
+# Causa: linea piena (bufferbloat), altrimenti gateway del provider gia' in
+# ritardo (rete del provider), altrimenti il problema e' piu' lontano.
+end_event() {
+	BLOAT=0
+	_dp=$((EV_RX * 100 / CAP_D)); _up=$((EV_TX * 100 / CAP_U))
+	if [ "$_dp" -ge "$SAT_PCT" ] || [ "$_up" -ge "$SAT_PCT" ]; then
+		if [ "$_up" -gt "$_dp" ]; then _cause="bloat_up"; else _cause="bloat_down"; fi
+	elif [ "$EV_GWBASE" -gt 0 ] && [ "$EV_GWPEAK" -gt $((EV_GWBASE + CFG_THR / 2)) ]; then
+		_cause="isp"
+	else
+		_cause="net"
+	fi
+	_tn=""
+	[ -n "$EV_TALK" ] && _tn="$(device_name "$EV_TALK")"
+	echo "$EV_START $NOW $EV_PEAK $EV_BASE $EV_GWPEAK $EV_GWBASE $EV_RX $EV_TX $_cause $EV_GAME ${EV_TALK:--} ${_tn:--}" >> "$EVENTS"
+	trim_file "$EVENTS" "$KEEP_EVENTS"
+	build_events_js
+	log "Lag: ping ${EV_BASE}->${EV_PEAK} ms per $((NOW - EV_START)) s, causa $_cause"
+}
+
+# ---------------------------------------------------------------------
+#  Aggregati per minuto e per ora
+# ---------------------------------------------------------------------
+aggregate_minute() {
+	tail -n 90 "$SAMPLES" | awk -v s="$1" -v e="$(($1 + 60))" "$AWK_STATS"'
+	$1 >= s && $1 < e {
+		acc(0, $2); acc(1, $3); acc(2, $4)
+		ns++; rx += $5; tx += $6
+		if ($5 + 0 > rxm) rxm = $5 + 0
+		if ($6 + 0 > txm) txm = $6 + 0
+	}
+	END {
+		if (!ns) exit
+		printf "%d %s %s %s %s %s %s %s %s %s %s %d %d %d %d\n", s, vmin(0), avg(0), vmin(1), avg(1), vmax(1), jit(1), loss(1),
+			avg(2), jit(2), loss(2), rx / ns, tx / ns, rxm, txm
+	}' >> "$MINUTES"
+	trim_file "$MINUTES" "$KEEP_MINUTES"
+	update_capacity
+}
+
+aggregate_hour() {
+	[ "$1" -gt 1600000000 ] || return 0      # orologio non ancora sincronizzato
+	awk -v s="$1" -v e="$(($1 + 3600))" '
+	function f(a, c) { return c ? sprintf("%.1f", a / c) : "-" }
+	FILENAME == ARGV[1] { if ($1 >= s && $1 < e) ev++; next }
+	$1 >= s && $1 < e {
+		n++
+		if ($5 != "-") { ia += $5; ic++ }
+		if ($6 != "-" && (im == "" || $6 + 0 > im)) im = $6 + 0
+		if ($7 != "-") { ja += $7; jc++ }
+		if ($8 != "-") { la += $8; lc++ }
+		if ($9 != "-") { ma += $9; mc++ }
+		if ($10 != "-") { mj += $10; mjc++ }
+		rx += $12; tx += $13
+	}
+	END {
+		if (!n) exit
+		printf "%d %s %s %s %s %s %s %d %d %d\n", s, f(ia, ic), (im == "" ? "-" : im), f(ja, jc), f(la, lc),
+			f(ma, mc), f(mj, mjc), ev + 0, rx / n, tx / n
+	}' "$EVENTS" "$MINUTES" >> "$HOURLY"
+	trim_file "$HOURLY" "$KEEP_HOURLY"
+	write_hourly
+}
+
+# Capacita' della linea in kbps: quella impostata o il massimo visto in 24 ore
+update_capacity() {
+	CAP_AUTO=1
+	[ "$CFG_DOWN" -gt 0 ] && [ "$CFG_UP" -gt 0 ] && CAP_AUTO=0
+	# shellcheck disable=SC2046
+	set -- $(awk -v from="$((NOW - 86400))" '$1 >= from { if ($14 + 0 > d) d = $14 + 0; if ($15 + 0 > u) u = $15 + 0 } END { printf "%d %d\n", d, u }' "$MINUTES")
+	CAP_D="${1:-0}"; CAP_U="${2:-0}"
+	[ "$CFG_DOWN" -gt 0 ] && CAP_D=$((CFG_DOWN * 1000))
+	[ "$CFG_UP" -gt 0 ] && CAP_U=$((CFG_UP * 1000))
+	[ "$CAP_D" -ge 1000 ] || CAP_D=1000
+	[ "$CAP_U" -ge 1000 ] || CAP_U=1000
+}
+
+# ---------------------------------------------------------------------
+#  File letti dalla pagina web. Eventi, partite e dispositivi cambiano di
+#  rado: il loro JSON resta in memoria e si ricostruisce solo quando cambia.
+#  Le righe sono in ordine di file (dalla piu' vecchia): la pagina le inverte.
+# ---------------------------------------------------------------------
+build_events_js() {
+	JS_EVENTS="$(tail -n 50 "$EVENTS" | awk "$AWK_JSON"'
+	{ printf "%s[%d,%d,%d,%d,%d,%d,%d,%d,\"%s\",%d,%s,%s]", (NR > 1 ? "," : ""), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, str($11), str($12) }')"
+}
+
+build_matches_js() {
+	JS_MATCHES="$(tail -n 30 "$MATCHES" | awk "$AWK_JSON"'
+	{ printf "%s[%d,%d,\"%s\",%s,%s,%s,%s,%s,%s,%s,%d]", (NR > 1 ? "," : ""), $1, $2, $3, place($4), num($5), num($6), num($7), num($8), num($9), num($10), $11 }')"
+}
+
+build_devices_js() {
+	JS_DEVICES="$(awk "$AWK_LEASE"'v4($3) { printf "%s[\"%s\",\"%s\"]", (n++ ? "," : ""), $3, lname($4) }' "$LEASES" 2>/dev/null)"
+}
+
+write_status() {
+	_out="$WEB_DIR/status.js"
+	_ga=0; [ "$CFG_GW" = "auto" ] && _ga=1
+	{
+		printf 'var nm_status={"ver":"%s","time":%s,"enabled":%s,"gw":"%s","gwauto":%s,"target":"%s","dev":"%s",' \
+			"$VERSION" "$NOW" "${CFG_ENABLED:-0}" "$GW_IP" "$_ga" "$CFG_TARGET" "$CFG_DEV"
+		printf '"thr":%s,"sat":%s,"base":{"gw":%s,"inet":%s},"cap":{"down":%s,"up":%s,"auto":%s},' \
+			"$CFG_THR" "$SAT_PCT" "${BASE_GW:-0}" "${BASE_IN:-0}" "${CAP_D:-1000}" "${CAP_U:-1000}" "${CAP_AUTO:-1}"
+		if [ -n "$MATCH_IP" ]; then
+			# nessuna risposta al ping dopo 10 s: il server blocca l'ICMP
+			_np=0; [ "$MATCH_PINGOK" = "0" ] && [ $((NOW - MATCH_SINCE)) -ge 10 ] && _np=1
+			printf '"match":{"ip":"%s","city":%s,"src":"%s","since":%s,"noping":%s},' \
+				"$MATCH_IP" "$MATCH_PLACE" "$MATCH_SRC" "$MATCH_SINCE" "$_np"
+		else
+			printf '"match":null,'
+		fi
+		if [ "$BLOAT" = "1" ]; then
+			printf '"bloat":{"since":%s,"peak":%s,"base":%s},' "$EV_START" "$EV_PEAK" "$EV_BASE"
+		else
+			printf '"bloat":null,'
+		fi
+		printf '"samples":['
+		tail -n 300 "$SAMPLES" | awk "$AWK_JSON"'{ printf "%s[%d,%s,%s,%s,%d,%d]", (NR > 1 ? "," : ""), $1, rtt($2), rtt($3), rtt($4), $5, $6 }'
+		printf '],"talkers":['
+		_sep=""
+		while read -r _ip _d _u; do printf '%s["%s",%s,%s]' "$_sep" "$_ip" "$_d" "$_u"; _sep=","; done < "$TALKERS"
+		printf '],"events":[%s],"matches":[%s],"devices":[%s]};\n' "$JS_EVENTS" "$JS_MATCHES" "$JS_DEVICES"
+	} > "$_out.tmp"
+	mv -f "$_out.tmp" "$_out"
+}
+
+# ultime 24 ore minuto per minuto (ogni minuto)
+write_history() {
+	{
+		printf 'var nm_hist={"time":%s,"minutes":[' "$NOW"
+		awk "$AWK_JSON"'{ printf "%s[%d,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%d,%d,%d,%d]", (NR > 1 ? "," : ""), $1, num($2), num($3), num($4), num($5),
+			num($6), num($7), num($8), num($9), num($10), num($11), $12, $13, $14, $15 }' "$MINUTES"
+		printf ']};\n'
+	} > "$WEB_DIR/history.js.tmp"
+	mv -f "$WEB_DIR/history.js.tmp" "$WEB_DIR/history.js"
+}
+
+# aggregati orari (cambiano una volta all'ora)
+write_hourly() {
+	{
+		printf 'var nm_hourly=['
+		awk "$AWK_JSON"'{ printf "%s[%d,%s,%s,%s,%s,%s,%s,%d,%d,%d]", (NR > 1 ? "," : ""), $1, num($2), num($3), num($4), num($5), num($6), num($7), $8, $9, $10 }' "$HOURLY"
+		printf '];\n'
+	} > "$WEB_DIR/hourly.js.tmp"
+	mv -f "$WEB_DIR/hourly.js.tmp" "$WEB_DIR/hourly.js"
+}
+
+# ---------------------------------------------------------------------
+#  Daemon
+# ---------------------------------------------------------------------
+cycle() {
+	NOW=$(date +%s)
+	PING_PIDS=""
+	ping_bg "$GW_IP" gw
+	ping_bg "$CFG_TARGET" in
+	# server che non ha mai risposto per 10 s: blocca il ping (es. Azure), inutile insistere
+	_mt="$MATCH_IP"
+	[ "$MATCH_PINGOK" = "0" ] && [ $((NOW - MATCH_SINCE)) -ge 10 ] && _mt=""
+	ping_bg "$_mt" mt
+	# solo i ping: la ricerca della citta' del server (curl) non deve fermare il giro
+	# shellcheck disable=SC2086
+	[ -n "$PING_PIDS" ] && wait $PING_PIDS
+	ping_result gw "$GW_IP"; R_GW="$RTT"
+	ping_result in "$CFG_TARGET"; R_IN="$RTT"
+	ping_result mt "$_mt"; R_MT="$RTT"
+	# finche' il server non ha mai risposto, un ping senza risposta e' "non
+	# misurato", non "perso": niente 100% di pacchetti persi per chi blocca l'ICMP
+	case "$R_MT" in
+		[0-9]*) MATCH_PINGOK=1 ;;
+		-) [ "$MATCH_PINGOK" = "0" ] && R_MT="x" ;;
+	esac
+	read_wan_bytes
+	wan_rates
+	echo "$NOW $R_GW $R_IN $R_MT $RXK $TXK" >> "$SAMPLES"
+
+	if [ $((TICK % 5)) -eq 0 ]; then
+		scan_conntrack
+		update_match
+	fi
+	bloat_check
+	if [ $((TICK % 30)) -eq 0 ]; then
+		update_baseline
+		build_devices_js       # nuovi dispositivi in rete: nomi entro 30 s
+	fi
+
+	_min=$((NOW / 60))
+	if [ "$_min" != "$LAST_MIN" ]; then
+		[ "$LAST_MIN" -gt 0 ] && aggregate_minute $((LAST_MIN * 60))
+		LAST_MIN="$_min"
+		if [ -s "$TMP_DIR/gw.new" ]; then read -r GW_IP < "$TMP_DIR/gw.new"; rm -f "$TMP_DIR/gw.new"; fi
+		_hour=$((NOW / 3600))
+		if [ "$_hour" != "$LAST_HOUR" ]; then
+			[ "$LAST_HOUR" -gt 0 ] && aggregate_hour $((LAST_HOUR * 3600))
+			LAST_HOUR="$_hour"
+			refresh_gw_bg          # dopo una riconnessione il gateway puo' cambiare
+		fi
+		write_history
+	fi
+	[ $((TICK % 2)) -eq 0 ] && write_status
+	if [ $((TICK % 300)) -eq 0 ]; then
+		trim_file "$SAMPLES" "$KEEP_SAMPLES"
+		find "$TMP_DIR" -maxdepth 1 -name 'city.*' -mmin +1440 -exec rm -f {} \; 2>/dev/null
+	fi
+}
+
+reconfigure() {
+	load_config
+	GW_IP="$(find_gw)"
+	update_capacity
+}
+
+run_daemon() {
+	mkdir -p "$TMP_DIR" "$WEB_DIR" "$DATA_DIR"
+	touch "$SAMPLES" "$MINUTES" "$TALKERS" "$EVENTS" "$MATCHES" "$HOURLY"
+	echo $$ > "$PID_FILE"
+	# all'uscita toglie il PID file solo se e' ancora il suo: durante un riavvio
+	# il nuovo daemon puo' averlo gia' riscritto
+	trap 'finish_match; [ "$(cat "$PID_FILE" 2>/dev/null)" = "$$" ] && rm -f "$PID_FILE"; exit 0' TERM INT
+	# serve l'ora giusta per gli storici: aspetta l'NTP (max 5 minuti)
+	_w=0
+	while [ "$(nvram get ntp_ready 2>/dev/null)" != "1" ] && [ "$_w" -lt 300 ]; do sleep 5; _w=$((_w + 5)); done
+	# contatori di byte per connessione (servono per il traffico dei dispositivi)
+	[ -w /proc/sys/net/netfilter/nf_conntrack_acct ] && echo 1 > /proc/sys/net/netfilter/nf_conntrack_acct
+	MATH64=0; [ $((2147483647 + 1)) -gt 0 ] 2>/dev/null && MATH64=1
+	NOW=$(date +%s)
+	reconfigure
+	read_wan_bytes; PREV_RX="$RX"; PREV_TX="$TX"; PREV_UPCS="$UPCS"
+	TICK=0; BLOAT=0; BAD=0; GOOD=0; BASE_GW=0; BASE_IN=0; TOP_TALKER=""; CT_MATCH=""; CT_PREV_UP=0
+	MATCH_IP=""; MATCH_SEEN=0; MATCH_SINCE=0; MATCH_CITY=""; MATCH_PLACE="null"; MATCH_SRC=""; MATCH_PINGOK=0
+	NOW=$(date +%s); LAST_MIN=0; LAST_HOUR=$((NOW / 3600))
+	update_baseline
+	build_events_js; build_matches_js; build_devices_js
+	write_history; write_hourly
+	log "Daemon avviato (v$VERSION): gateway ${GW_IP:-?}, Internet $CFG_TARGET, WAN $WAN_IF"
+	while true; do
+		if [ -f "$RELOAD_FLAG" ]; then
+			rm -f "$RELOAD_FLAG"
+			reconfigure
+			log "Impostazioni ricaricate: gateway ${GW_IP:-?}, Internet $CFG_TARGET"
+		fi
+		if [ "$CFG_ENABLED" = "1" ]; then
+			cycle
+			TICK=$((TICK + 1))
+			sleep 1
+		else
+			[ "$BLOAT" = "1" ] && end_event
+			finish_match
+			NOW=$(date +%s)
+			write_status
+			sleep 5
+		fi
+	done
+}
+
+daemon_running() {
+	[ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null
+}
+
+start_daemon() {
+	mkdir -p "$TMP_DIR"
+	find "$TMP_DIR" -maxdepth 1 -name start.lock -mmin +1 -exec rmdir {} \; 2>/dev/null
+	mkdir "$TMP_DIR/start.lock" 2>/dev/null || return 0
+	if ! daemon_running; then
+		nohup sh "$SCRIPT_PATH" daemon >/dev/null 2>&1 &
+		echo $! > "$PID_FILE"
+	fi
+	rmdir "$TMP_DIR/start.lock"
+}
+
+# Aspetta che il daemon sia davvero uscito (finisce il giro in corso e salva
+# la partita): cosi' un riavvio non lascia due daemon attivi insieme.
+stop_daemon() {
+	daemon_running || return 0
+	_pid="$(cat "$PID_FILE")"
+	kill "$_pid" 2>/dev/null
+	_w=0
+	while kill -0 "$_pid" 2>/dev/null && [ "$_w" -lt 10 ]; do sleep 1; _w=$((_w + 1)); done
+	kill -0 "$_pid" 2>/dev/null && kill -9 "$_pid" 2>/dev/null
+	rm -f "$PID_FILE"
+}
+
+# ---------------------------------------------------------------------
+#  Interfaccia web (Merlin Addon API)
+# ---------------------------------------------------------------------
+# nome nel menu nella lingua dell'interfaccia del router; si cancellano entrambe le versioni
+MENU_DEL='/tabName: "Monitor Linea"/d;/tabName: "Line Monitor"/d'
+menu_tag() {
+	case "$(nvram get preferred_lang)" in
+		IT|it) MENU_TAG='tabName: "Monitor Linea"' ;;
+		*)     MENU_TAG='tabName: "Line Monitor"' ;;
+	esac
+}
+
+# modifica /tmp/menuTree.js riscrivendo lo stesso file: sed -i lo rinomina e,
+# se il file e' occupato da un bind mount, fallisce con "Device or resource busy"
+menutree_sed() {
+	sed "$1" /tmp/menuTree.js > /tmp/menuTree.js.nm && cat /tmp/menuTree.js.nm > /tmp/menuTree.js
+	rm -f /tmp/menuTree.js.nm
+}
+
+remount_menutree() {
+	umount /www/require/modules/menuTree.js 2>/dev/null
+	mount -o bind /tmp/menuTree.js /www/require/modules/menuTree.js
+}
+
+mount_ui() {
+	menu_tag
+	am_get_webui_page "$PAGE_SRC"
+	if [ "$am_webui_page" = "none" ]; then
+		log "Nessuno slot libero per la pagina web (max 20 addon)"
+		return 1
+	fi
+	cp -f "$PAGE_SRC" "/www/user/$am_webui_page"
+	mkdir -p "$TMP_DIR" "$WEB_DIR"
+	echo "$am_webui_page" > "$TMP_DIR/page"
+	if [ ! -f /tmp/menuTree.js ]; then
+		cp /www/require/modules/menuTree.js /tmp/
+		remount_menutree
+	fi
+	if ! grep -qF "url: \"$am_webui_page\", $MENU_TAG" /tmp/menuTree.js; then
+		menutree_sed "$MENU_DEL"
+		_anchor=""
+		# accanto al Geo-Filter se c'e', altrimenti nel menu Game / System Info
+		_gf="$(sed -n 's/.*url: "\([^"]*\)", tabName: "Geo-Filter".*/\1/p' /tmp/menuTree.js | head -n 1)"
+		for a in $_gf Advanced_GameBoost_Content.asp Tools_Sysinfo.asp Tools_OtherSettings.asp; do
+			if grep -q "url: \"$a\", tabName:" /tmp/menuTree.js; then _anchor="$a"; break; fi
+		done
+		if [ -n "$_anchor" ]; then
+			menutree_sed "/url: \"$_anchor\", tabName:/a {url: \"$am_webui_page\", $MENU_TAG},"
+			remount_menutree
+		else
+			log "Voce di menu non aggiunta: apri direttamente http://router/$am_webui_page"
+		fi
+	fi
+	log "Pagina web montata come $am_webui_page"
+}
+
+unmount_ui() {
+	_page="$(cat "$TMP_DIR/page" 2>/dev/null)"
+	if [ -z "$_page" ]; then
+		am_get_webui_page "$PAGE_SRC"
+		_page="$am_webui_page"
+	fi
+	if [ -n "$_page" ] && [ "$_page" != "none" ]; then
+		if [ -f /tmp/menuTree.js ]; then
+			menutree_sed "$MENU_DEL"
+			remount_menutree
+		fi
+		rm -f "/www/user/$_page"
+	fi
+}
+
+# ---------------------------------------------------------------------
+#  Installazione
+# ---------------------------------------------------------------------
+add_hook() {
+	_f="/jffs/scripts/$1"
+	[ -f "$_f" ] || printf '#!/bin/sh\n\n' > "$_f"
+	grep -q "# NetMon" "$_f" || echo "$2 # NetMon" >> "$_f"
+	chmod 755 "$_f"
+}
+
+remove_hook() {
+	[ -f "/jffs/scripts/$1" ] && sed -i '/# NetMon/d' "/jffs/scripts/$1"
+}
+
+do_install() {
+	if [ ! -f /usr/sbin/helper.sh ]; then
+		echo "Errore: serve Asuswrt-Merlin con supporto Addon API."
+		exit 1
+	fi
+	if [ ! -f "$PAGE_SRC" ]; then
+		echo "Errore: manca $PAGE_SRC. Copia tutta la cartella netmon in /jffs/addons/."
+		exit 1
+	fi
+	if [ "$(nvram get jffs2_scripts)" != "1" ]; then
+		echo "Attivo 'Enable JFFS custom scripts and configs'..."
+		nvram set jffs2_scripts=1
+		nvram commit
+	fi
+	chmod 755 "$SCRIPT_PATH"
+	# le impostazioni mancanti usano i valori predefiniti di setting();
+	# il dispositivo da gioco si prende dal Geo-Filter, se configurato
+	if [ -z "$(am_settings_get netmon_dev)" ]; then
+		_gfd="$(am_settings_get geofilter_devices | tr ',' ' ' | awk '{ print $1 }')"
+		is_ip "$_gfd" && am_settings_set netmon_dev "$_gfd"
+	fi
+	add_hook services-start "sh $SCRIPT_PATH startup &"
+	add_hook service-event "case \"\$2\" in netmon*) sh $SCRIPT_PATH service_event \"\$1\" \"\$2\" & ;; esac"
+	do_startup
+	echo ""
+	echo "Monitor Linea $VERSION installato."
+	echo "Apri l'interfaccia web del router: la pagina 'Monitor Linea' e' in $(cat "$TMP_DIR/page" 2>/dev/null)"
+	echo "(nel menu Game o System Info). Ricarica la pagina con Ctrl+F5."
+}
+
+do_uninstall() {
+	stop_daemon
+	unmount_ui
+	remove_hook services-start
+	remove_hook service-event
+	rm -rf "$TMP_DIR" "$WEB_DIR"
+	sed -i '/^netmon_/d' /jffs/addons/custom_settings.txt 2>/dev/null
+	echo "Monitor Linea rimosso. Per cancellare file e storico: rm -rf $ADDON_DIR"
+}
+
+do_startup() {
+	mkdir -p "$TMP_DIR" "$DATA_DIR"
+	mount_ui
+	start_daemon
+}
+
+do_clear() {
+	stop_daemon
+	: > "$EVENTS"; : > "$MATCHES"; : > "$HOURLY"
+	rm -f "$MINUTES" "$SAMPLES" "$TALKERS" "$TMP_DIR/ct_prev"
+	start_daemon
+	log "Storico azzerato"
+}
+
+do_status() {
+	load_config
+	echo "Monitor Linea $VERSION"
+	if daemon_running; then echo "  Daemon:       attivo (PID $(cat "$PID_FILE"))"; else echo "  Daemon:       fermo"; fi
+	echo "  Abilitato:    $CFG_ENABLED"
+	echo "  Interfaccia:  $WAN_IF"
+	echo "  Gateway:      $CFG_GW   Internet: $CFG_TARGET"
+	echo "  Dispositivo:  ${CFG_DEV:-nessuno}"
+	echo "  Soglia lag:   +$CFG_THR ms   Linea: ${CFG_DOWN}/${CFG_UP} Mbps (0 = automatica)"
+	echo "  Eventi lag:   $(wc -l < "$EVENTS" 2>/dev/null || echo 0)   Partite: $(wc -l < "$MATCHES" 2>/dev/null || echo 0)"
+	echo "  Pagina web:   $(cat "$TMP_DIR/page" 2>/dev/null)"
+	[ -s "$SAMPLES" ] && echo "  Ultimo campione (t gw inet partita rx tx): $(tail -n 1 "$SAMPLES")"
+}
+
+# per i test: caricare le funzioni senza eseguire nulla
+[ -n "$NM_SOURCE" ] && return 0
+
+case "$1" in
+	install)    do_install ;;
+	uninstall)  do_uninstall ;;
+	startup)    do_startup ;;
+	remount)    unmount_ui; rm -f "$TMP_DIR/page"; mount_ui; echo "Pagina aggiornata: ricarica il browser con Ctrl+F5" ;;
+	start)      start_daemon ;;
+	stop)       stop_daemon ;;
+	restart)    stop_daemon; start_daemon ;;
+	clear)      do_clear ;;
+	daemon)     run_daemon ;;
+	status)     do_status ;;
+	service_event)
+		case "$3" in
+			netmon)      touch "$RELOAD_FLAG"; start_daemon ;;
+			netmonclear) do_clear ;;
+		esac
+		;;
+	*)
+		echo "Uso: $0 {install|uninstall|start|stop|restart|status|clear|remount}"
+		exit 1
+		;;
+esac

@@ -1,0 +1,7 @@
+* text=auto
+*.sh  text eol=lf
+*.asp text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.exe binary
+*.ico binary

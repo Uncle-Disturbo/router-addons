@@ -1,0 +1,9 @@
+# Pubblica solo gli addon del router: tutto il resto della cartella resta locale.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/aggiorna-addon.ps1
+!/geofilter/
+!/netmon/
+!/gamemode/
