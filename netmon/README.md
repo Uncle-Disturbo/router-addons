@@ -1,94 +1,81 @@
-# Monitor Linea per Asuswrt-Merlin
+# Line Monitor for Asuswrt-Merlin
 
-Monitor della qualità della connessione per GT-AX11000 Pro (Asuswrt-Merlin 3006.102.x).
-Ti dice **quando** il ping sale, **di quanto**, **perché** e **chi** in casa lo sta causando.
+Connection quality monitor for the GT-AX11000 Pro (Asuswrt-Merlin 3006.102.x).
+It tells you **when** ping rises, **by how much**, **why** and **who** in the house is causing it.
 
-## Cosa mostra
-- **Riquadri in tempo reale**: ping e jitter verso il gateway del provider, verso Internet
-  (1.1.1.1) e verso il server della partita; pacchetti persi nell'ultimo minuto; download e
-  upload con la percentuale della linea usata.
-- **Grafico degli ultimi 5 minuti**: le tre linee di ping e la banda, i pacchetti persi
-  (segni rossi) e la soglia di lag. Clicca sulla legenda per nascondere una linea.
-- **Dispositivi che usano la linea adesso**: chi sta scaricando o caricando e a che velocità.
-- **Eventi di lag**: ogni volta che il ping verso Internet supera la *base + soglia* per almeno
-  3 secondi. Per ogni evento vedi il ping (base → picco), la durata, la banda, il dispositivo più
-  attivo nel momento peggiore, se eri in partita e la **causa**:
-  | Causa | Significato |
+![Line Monitor](../docs/screenshots/netmon-top.png)
+
+## What it shows
+- **Live tiles**: ping and jitter to the ISP gateway, to the Internet
+  (1.1.1.1) and to the game server; packets lost in the last minute; download and
+  upload with the share of the line in use.
+- **Chart of the last 5 minutes**: the three ping lines and the bandwidth, lost packets
+  (red marks) and the lag threshold. Click the legend to hide a line.
+- **Devices using the line now**: who is downloading or uploading and at what speed.
+- **Lag events**: every time the Internet ping goes above *baseline + threshold* for at least
+  3 seconds. For each event you see the ping (baseline → peak), the duration, the bandwidth, the most
+  active device at the worst moment, whether you were in a match, and the **cause**:
+  | Cause | Meaning |
   |---|---|
-  | Linea satura in download / upload | La linea era piena (≥ 60%): è **bufferbloat**. Si risolve in casa con un limitatore di banda (QoS/CAKE) o un "Game Mode". |
-  | Rete del provider | Il ping sale già al gateway del provider con la linea non piena: è congestione del provider. |
-  | Oltre il provider | Il gateway è stabile ma Internet no: il problema è sul percorso verso i server. |
-- **Diagnosi delle ultime 24 ore**: riassunto degli eventi con la causa più frequente e un consiglio.
-- **Partite**: inizio, durata, server (con città), ping medio/min/max, jitter, pacchetti persi e lag
-  durante la partita. Una partita viene salvata se dura almeno 1 minuto.
-- **Storico 1/6/24 ore** per minuto: ping medio e massimo, gateway, server partita, % persi, download.
-- **A che ore la linea va peggio**: ping medio per ora del giorno negli ultimi 7 o 30 giorni,
-  con l'ora migliore e quella peggiore per giocare.
-- **Scarica CSV 24h**: i dati minuto per minuto (separatore `;`, si apre in Excel).
+  | Line saturated (download / upload) | The line was full (≥ 60%): this is **bufferbloat**. Fix it at home with a bandwidth limiter (QoS/CAKE) or Game Mode. |
+  | ISP network | Ping already rises at the ISP gateway while the line is not full: the ISP is congested. |
+  | Beyond the ISP | The gateway is stable but the Internet is not: the problem is on the route to the servers. |
+- **Diagnosis of the last 24 hours**: summary of the events with the most frequent cause and a suggestion.
+- **Matches**: start, duration, server (with city), average/min/max ping, jitter, lost packets and lag
+  during the match. A match is saved if it lasts at least 1 minute.
+- **1/6/24 hour history** per minute: average and max ping, gateway, match server, % lost, download.
+- **When the line is worst**: average ping per hour of the day over the last 7 or 30 days,
+  with the best and worst hour to play.
+- **Download 24h CSV**: minute-by-minute data, opens in Excel.
 
-## Lingua
-La pagina è in **italiano** se l'interfaccia del router è in italiano, altrimenti in **inglese**
-(nel menu compare come *Line Monitor*). Se cambi la lingua del router, la voce di menu si aggiorna
-con `... remount` o al riavvio successivo. Il CSV in inglese usa `,` come separatore e il punto
-decimale. I comandi SSH e i messaggi di log restano in italiano.
+## Language
+The page is in **Italian** if the router interface is in Italian, otherwise in **English**
+(the menu entry is *Line Monitor*). If you change the router language, the menu entry updates
+with `... remount` or at the next reboot. The English CSV uses `,` as separator and a decimal
+point. SSH commands and log messages stay in Italian.
 
-## Come funziona
-- Ogni secondo il router fa un ping al gateway del provider, a Internet e al server della partita,
-  e legge i byte dell'interfaccia WAN (`/sys/class/net/<wan>/statistics`).
-- Ogni 5 secondi legge le connessioni (`/proc/net/nf_conntrack`) per calcolare il traffico di ogni
-  dispositivo e trovare il server della partita.
-- **Server della partita**: se il Geo-Filter è installato e attivo usa quello che rileva lui,
-  altrimenti prende il flusso UDP con più traffico (≥ 2 KB/s) del dispositivo da gioco
-  verso una porta remota ≥ 1024 (così sono esclusi DNS, NTP, QUIC/443 e gli altri servizi standard).
-- **Base**: il ping minimo dell'ultima ora. Un evento di lag inizia dopo 3 ping consecutivi sopra
-  *base + soglia* (30 ms di default) e finisce dopo 5 ping normali.
-- **Gateway del provider (auto)**: se il router ha un IP pubblico è il gateway WAN; se è dietro un
-  modem (IP WAN privato) è il salto successivo al modem nel traceroute.
-- Dati in RAM (`/tmp/netmon`): ultime 2 ore al secondo e 24 ore al minuto.
-  Su JFFS (`/jffs/addons/netmon/data`), così restano dopo un riavvio: eventi di lag e partite
-  (ultimi 300) e aggregati orari (circa 90 giorni). Su JFFS si aggiunge una riga all'ora e una a
-  ogni evento o partita; i file vengono riscritti per intero solo quando superano il limite del 10%.
+## How it works
+- Every second the router pings the ISP gateway, the Internet and the match server,
+  and reads the bytes of the WAN interface (`/sys/class/net/<wan>/statistics`).
+- Every 5 seconds it reads the connections (`/proc/net/nf_conntrack`) to compute each
+  device's traffic and find the match server.
+- **Match server**: if Geo-Filter is installed and active, it uses the one Geo-Filter detects;
+  otherwise it takes the UDP flow with the most traffic (≥ 2 KB/s) from the gaming device
+  to a remote port ≥ 1024 (this excludes DNS, NTP, QUIC/443 and other standard services).
+- **Baseline**: the lowest ping of the last hour. A lag event starts after 3 consecutive pings above
+  *baseline + threshold* (30 ms by default) and ends after 5 normal pings.
+- **ISP gateway (auto)**: if the router has a public IP it is the WAN gateway; if it is behind a
+  modem (private WAN IP) it is the hop after the modem in the traceroute.
+- Data in RAM (`/tmp/netmon`): last 2 hours per second and 24 hours per minute.
+  On JFFS (`/jffs/addons/netmon/data`), so they survive a reboot: lag events and matches
+  (last 300) and hourly aggregates (about 90 days). On JFFS one line is appended per hour and one
+  per event or match; files are rewritten in full only when they exceed the limit by 10%.
 
-## Installazione
-1. Nel router: **Amministrazione → Sistema**, "Enable JFFS custom scripts and configs" = **Sì**
-   e "Enable SSH" = **Solo LAN** (già fatto per il Geo-Filter).
-2. Dal PC, in PowerShell, nella cartella che contiene `netmon`:
-   ```powershell
-   scp -O -r netmon Admin@192.168.50.1:/jffs/addons/
-   ```
-3. Installa:
-   ```powershell
-   ssh Admin@192.168.50.1 "sh /jffs/addons/netmon/netmon.sh install"
-   ```
-4. Apri l'interfaccia web del router e premi **Ctrl+F5**. Trovi **Monitor Linea** (o **Line
-   Monitor** se il router è in inglese) nel menu *Game*, accanto al Geo-Filter.
-5. Controlla il **dispositivo da gioco** (se il Geo-Filter è configurato viene preso da lì) e,
-   se la conosci, la **velocità della linea**. Premi **Applica**.
+## Installation
+See the step-by-step guide in the [main README](../README.md#installation-windows-terminal-step-by-step).
+After installing, set the **gaming device** (taken from Geo-Filter if it is configured) and,
+if you know it, the **line speed**, then click **Apply**.
 
-Per aggiornare dopo una modifica: copia di nuovo la cartella con `scp`, poi
-`sh /jffs/addons/netmon/netmon.sh restart` e `... remount`.
-
-## Comandi (via SSH)
-| Comando | Effetto |
+## Commands (via SSH)
+| Command | Effect |
 |---|---|
-| `sh /jffs/addons/netmon/netmon.sh status` | Mostra lo stato e l'ultimo campione |
-| `... restart` | Riavvia il monitor |
-| `... stop` / `start` | Ferma o avvia il monitor |
-| `... clear` | Cancella lo storico (eventi, partite, profilo orario) |
-| `... remount` | Aggiorna la pagina web dopo aver copiato una nuova versione |
-| `... uninstall` | Rimuove l'addon (poi `rm -rf /jffs/addons/netmon` per cancellare anche lo storico) |
+| `sh /jffs/addons/netmon/netmon.sh status` | Shows the status and the last sample |
+| `... restart` | Restarts the monitor |
+| `... stop` / `start` | Stops or starts the monitor |
+| `... clear` | Deletes the history (events, matches, hourly profile) |
+| `... remount` | Updates the web page after copying a new version |
+| `... uninstall` | Removes the add-on (then `rm -rf /jffs/addons/netmon` to delete the history too) |
 
-## Limiti
-- Molti server di gioco (per esempio quelli di Warzone su Azure) **bloccano il ping**: se il server
-  non risponde nei primi 10 secondi, il router smette di pingarlo e la latenza verso di lui risulta
-  "non misurata" (non "persa"). Il riquadro e lo storico partite mostrano "non risponde al ping".
-- Il traffico per dispositivo viene dai contatori delle connessioni: con l'accelerazione hardware
-  attiva può essere aggiornato in ritardo. I totali di download e upload (interfaccia WAN) sono
-  sempre affidabili.
-- La velocità "stimata" è il massimo visto nelle ultime 24 ore: finché non hai mai riempito la
-  linea, la percentuale d'uso risulta più alta del vero. Meglio inserire la velocità reale.
-- Rete LAN letta da `lan_ipaddr`/`lan_netmask`; solo IPv4.
-- L'IP del server della partita viene mandato a ip-api.com per sapere la città, solo se il
-  Geo-Filter non l'ha già trovata.
-- Legge `/tmp/geofilter/hosts` del Geo-Filter (campi: IP, dispositivo, ultima volta visto,
-  tipo `match`). Se in futuro cambia quel formato, il monitor usa il proprio rilevamento.
+## Limits
+- Many game servers (for example Warzone's on Azure) **block ping**: if the server does not
+  answer in the first 10 seconds, the router stops pinging it and its latency is shown as
+  "not measured" (not "lost"). The tile and the match history show "does not answer ping".
+- Per-device traffic comes from the connection counters: with hardware acceleration on it can
+  be updated late. Download and upload totals (WAN interface) are always reliable.
+- The "estimated" speed is the maximum seen in the last 24 hours: until you have filled the
+  line, the usage percentage looks higher than it really is. Better to enter the real speed.
+- LAN read from `lan_ipaddr`/`lan_netmask`; IPv4 only.
+- The match server's IP is sent to ip-api.com to find its city, only if
+  Geo-Filter has not already found it.
+- It reads Geo-Filter's `/tmp/geofilter/hosts` (fields: IP, device, last seen,
+  type `match`). If that format changes in the future, the monitor uses its own detection.

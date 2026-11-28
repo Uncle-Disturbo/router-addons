@@ -1,105 +1,91 @@
-# Geo-Filter per Asuswrt-Merlin
+# Geo-Filter for Asuswrt-Merlin
 
-Filtro geografico in stile NetDuma per GT-AX11000 Pro (Asuswrt-Merlin 3006.102.x).
-Limita le partite online ai server e ai giocatori che si trovano entro un raggio
-dalla tua posizione.
+NetDuma-style geo-filter for the GT-AX11000 Pro (Asuswrt-Merlin 3006.102.x).
+It limits online matches to servers and players within a radius of your home.
 
-## Funzioni
-- **Selezione gioco**: il filtro agisce solo sul traffico del gioco scelto.
-  - *Call of Duty / Warzone*: porte UDP 3074-3079. Chat vocali, app video, login e download non vengono toccati.
-  - Gli stessi giochi del Game Mode, filtrati sulle porte UDP dei loro server: *Fortnite* (9000-9100),
+![Geo-Filter](../docs/screenshots/geofilter-top.png)
+
+## Features
+- **Game selection**: the filter only acts on the traffic of the chosen game.
+  - *Call of Duty / Warzone*: UDP ports 3074-3079. Voice chat, video apps, login and downloads are not touched.
+  - The same games as Game Mode, filtered on the UDP ports of their servers: *Fortnite* (9000-9100),
     *Valorant* (7000-8000, 8180-8181), *Apex Legends* (37000-40000), *EA Sports FC / Battlefield*
     (3659, 9000-9999), *Rocket League* (7000-9000), *Overwatch* (26400-27000),
     *CS2 / Dota 2 / Steam* (27031-27200), *PlayStation Network* (3658), *Xbox Live* (3074).
-    Le porte dei servizi di piattaforma (client Steam 27015-27030, test NAT Sony 3478-3479,
-    Teredo Xbox 3544) non sono filtrate, altrimenti verrebbero bloccate come server lontani.
-    Valorant, EA FC e Rocket League usano intervalli ampi: anche altre app UDP del dispositivo su
-    quelle porte (es. Zoom 8801-8810) possono essere bloccate se il server è fuori raggio.
-    Per i giochi con server dedicati conta solo la porta remota, così le altre app del dispositivo
-    che usano per caso una porta locale in quell'intervallo non vengono toccate.
-  - *Tutti i giochi*: tutto il traffico UDP del dispositivo, come nella prima versione.
-  - Con ogni profilo i servizi online Activision/Demonware (185.34.106.0/23) non vengono mai bloccati.
-  - *Personalizzato*: inserisci tu le porte UDP del gioco (es. `3074-3079,9000`, max 15).
-- **Mappa interattiva** nell'interfaccia web del router. Trascini la casa per spostare
-  il centro, trascini il pallino sul bordo (o la barra) per cambiare il raggio, oppure
-  cerchi una città.
-- **Server della partita sulla mappa**: solo il server dove si gioca la partita viene evidenziato
-  con un'icona, una linea dalla casa e un riquadro con città, distanza e ping. Gli altri server
-  (quelli che Warzone "sonda" dal menu) e i giocatori restano punti colorati. Il router lo
-  riconosce perché ha traffico in corso e il maggior numero di byte scambiati.
-- **Tabella**: mostra le ultime 10 connessioni; il CSV contiene tutte quelle degli ultimi 10 minuti.
-- **Autolocalizza**: posiziona la casa con il GPS/Wi-Fi del browser (solo se apri l'interfaccia
-  del router in HTTPS), altrimenti usa la posizione stimata della tua connessione Internet.
-- **Scarica CSV**: esporta le connessioni rilevate (separatore `;`, si apre direttamente in Excel).
-- **Modalità Filtro**: blocca gli host fuori dal raggio.
-- **Modalità Spettatore**: mostra sulla mappa dove si trovano server e giocatori, senza bloccare nulla.
-- **Ping Assist**: consente host fuori dal raggio se il loro ping è sotto una soglia.
-- **Ping Limit**: appena riconosce il server della partita il router ne misura la latenza
-  (ping; se il server non risponde, come quelli Azure di Call of Duty, usa traceroute e prende
-  l'ultimo router del data center, mostrato con `~`). Se supera la soglia (es. 60 ms) il server
-  viene bloccato per 15 minuti anche se è dentro il raggio: la partita si interrompe e il gioco ne
-  cerca un'altra. Le misure restano valide 15 minuti. In modalità Spettatore il server viene
-  solo segnalato.
-- **Liste Consentiti/Negati**: con i pulsanti nella tabella o sui punti della mappa.
-- **Più dispositivi**: filtra solo le console/PC scelti, il resto della rete non viene toccato.
-- **Anteprima**: quando cambi il raggio, vedi subito quali host entrerebbero o uscirebbero.
-- **Sblocca tutti**: rimuove in un colpo tutti i blocchi temporanei.
-- **Italiano / inglese**: la pagina è in italiano se l'interfaccia del router è in italiano,
-  in inglese con qualsiasi altra lingua (CSV compreso, con la virgola come separatore).
+    Platform service ports (Steam client 27015-27030, Sony NAT test 3478-3479,
+    Xbox Teredo 3544) are not filtered, otherwise they would be blocked as distant servers.
+    Valorant, EA FC and Rocket League use wide ranges, so other UDP apps on the device that use
+    those ports (e.g. Zoom 8801-8810) can be blocked if their server is out of range.
+    For games with dedicated servers only the remote port counts, so other apps on the device
+    that happen to use a local port in that range are not touched.
+  - *All games*: all UDP traffic of the device, as in the first version.
+  - With every profile, the Activision/Demonware online services (185.34.106.0/23) are never blocked.
+  - *Custom*: enter the game's UDP ports yourself (e.g. `3074-3079,9000`, max 15).
+- **Interactive map** in the router's web interface. Drag the house to move the center,
+  drag the dot on the edge (or the slider) to change the radius, or search for a city.
+- **Match server on the map**: only the server where the match is being played is highlighted,
+  with an icon, a line from home and a box with city, distance and ping. The other servers
+  (the ones Warzone "probes" from the menu) and the players stay as colored dots. The router
+  recognises it because it has ongoing traffic and the most bytes exchanged.
+- **Table**: shows the last 10 connections; the CSV contains all of the last 10 minutes.
+- **Locate me**: places the house using the browser's GPS/Wi-Fi (only if you open the router
+  interface over HTTPS), otherwise uses the estimated position of your Internet connection.
+- **Download CSV**: exports the detected connections and opens directly in Excel.
+- **Filter mode**: blocks hosts outside the radius.
+- **Spectator mode**: shows on the map where servers and players are, without blocking anything.
+- **Ping Assist**: allows hosts outside the radius if their ping is below a threshold.
+- **Ping Limit**: as soon as it recognises the match server the router measures its latency
+  (ping; if the server does not answer, like Call of Duty's Azure servers, it uses traceroute and takes
+  the last router of the data center, shown with `~`). If it exceeds the threshold (e.g. 60 ms) the server
+  is blocked for 15 minutes even if it is inside the radius: the match stops and the game looks for
+  another one. Measurements stay valid for 15 minutes. In Spectator mode the server is only flagged.
+- **Allow/Deny lists**: with the buttons in the table or on the map dots.
+- **Multiple devices**: filters only the chosen consoles/PCs; the rest of the network is not touched.
+- **Preview**: when you change the radius you immediately see which hosts would enter or leave.
+- **Unblock all**: removes all temporary blocks at once.
+- **Italian / English**: the page is in Italian if the router interface is in Italian,
+  in English with any other language (CSV included, with a comma as separator).
 
-## Come funziona
-1. Ogni 2 secondi il router legge le connessioni attive (`/proc/net/nf_conntrack`)
-   dei dispositivi filtrati.
-2. Gli IP nuovi vengono geolocalizzati con ip-api.com (a gruppi di 100, max 15 richieste al minuto).
-3. Se un host è fuori dal raggio, finisce nell'ipset `GeoFilterBlock` per 1 ora. Una regola
-   `iptables` (catena `GEOFILTER` in cima a `FORWARD`) scarta il suo traffico verso e dalla console.
-4. Dopo un nuovo blocco si svuota la flow cache Broadcom (`fc flush`), così anche le connessioni
-   accelerate in hardware vengono bloccate.
+## How it works
+1. Every 2 seconds the router reads the active connections (`/proc/net/nf_conntrack`)
+   of the filtered devices.
+2. New IPs are geolocated with ip-api.com (in batches of 100, max 15 requests per minute).
+3. If a host is out of range, it goes into the `GeoFilterBlock` ipset for 1 hour. An `iptables`
+   rule (chain `GEOFILTER` at the top of `FORWARD`) drops its traffic to and from the console.
+4. After a new block the Broadcom flow cache is flushed (`fc flush`), so hardware-accelerated
+   connections are blocked too.
 
-Viene filtrato solo **UDP**, e con un profilo gioco solo sulle porte di quel gioco:
-una connessione conta se la porta locale **o** quella remota è nell'elenco. Lo stesso host
-resta raggiungibile su tutte le altre porte. L'opzione "Filtra anche TCP" esiste solo
-nel profilo "Tutti i giochi".
+Only **UDP** is filtered, and with a game profile only on that game's ports:
+a connection counts if the local **or** remote port is in the list. The same host
+stays reachable on all other ports. The "Filter TCP too" option exists only
+in the "All games" profile.
 
-## Installazione
-1. Nel router: **Amministrazione → Sistema**
-   - "Enable JFFS custom scripts and configs" = **Sì**
-   - "Enable SSH" = **Solo LAN**
-2. Dal PC (PowerShell), nella cartella che contiene `geofilter`, crea la cartella sul router
-   e copia solo i due file dell'addon (gli altri file della cartella servono solo sul PC):
-   ```powershell
-   ssh Admin@192.168.50.1 "mkdir -p /jffs/addons/geofilter"
-   scp -O geofilter/geofilter.sh geofilter/geofilter.asp Admin@192.168.50.1:/jffs/addons/geofilter/
-   ```
-   (sostituisci `Admin` e l'IP con i dati del tuo router)
-3. Installa:
-   ```powershell
-   ssh Admin@192.168.50.1 "sh /jffs/addons/geofilter/geofilter.sh install"
-   ```
-4. Apri l'interfaccia web e premi **Ctrl+F5**. Trovi **Geo-Filter** nel menu
-   *Game* (o *System Info*).
-5. Imposta la posizione, il raggio e la console, attiva il filtro e premi **Applica**.
+## Installation
+See the step-by-step guide in the [main README](../README.md#installation-windows-terminal-step-by-step).
+Only `geofilter.sh` and `geofilter.asp` go on the router.
 
-Consiglio: assegna alla console un **IP fisso** (LAN → DHCP → prenotazione manuale).
-
-## Comandi (via SSH)
-| Comando | Effetto |
+## Commands (via SSH)
+| Command | Effect |
 |---|---|
-| `sh /jffs/addons/geofilter/geofilter.sh status` | Mostra lo stato |
-| `... restart` | Ricarica le impostazioni e azzera i blocchi |
-| `... flush` | Sblocca tutti gli host |
-| `... stop` / `start` | Ferma o avvia il filtro |
-| `... remount` | Aggiorna la pagina web dopo aver copiato una nuova versione |
-| `... uninstall` | Rimuove l'addon (poi `rm -rf /jffs/addons/geofilter`) |
+| `sh /jffs/addons/geofilter/geofilter.sh status` | Shows the status |
+| `... restart` | Reloads the settings and clears the blocks |
+| `... flush` | Unblocks all hosts |
+| `... stop` / `start` | Stops or starts the filter |
+| `... remount` | Updates the web page after copying a new version |
+| `... uninstall` | Removes the add-on (then `rm -rf /jffs/addons/geofilter`) |
 
-## Limiti
-- La geolocalizzazione degli IP non è perfetta: i server cloud (Azure, AWS) a volte
-  risultano nella sede dell'azienda invece che nel data center.
-- I primissimi pacchetti verso un nuovo host passano, finché non arriva la geolocalizzazione (1-5 s).
-- Ping Limit agisce sul server già scelto dal gioco: la prima partita su un server lento
-  viene interrotta (dopo pochi secondi), non evitata. La stima con traceroute è di
-  pochi ms inferiore al ping reale, quindi lascia un margine nella soglia.
-- Solo IPv4. Se la console usa IPv6 per giocare, disattiva IPv6 per la console o sulla LAN.
-- Gli IP dei giocatori vengono inviati a ip-api.com per la geolocalizzazione.
-- Se un gioco ti disconnette o non trova partite, aggiungi il server di matchmaking ai
-  **Consentiti** oppure aumenta il raggio.
+## Limits
+- IP geolocation is not perfect: cloud servers (Azure, AWS) sometimes
+  appear at the company's headquarters instead of the data center.
+- The very first packets to a new host get through until the geolocation arrives (1-5 s).
+- Ping Limit acts on the server the game has already chosen: the first match on a slow server
+  is interrupted (after a few seconds), not avoided. The traceroute estimate is a few ms
+  lower than the real ping, so leave some margin in the threshold.
+- IPv4 only. If the console uses IPv6 to play, disable IPv6 for the console or on the LAN.
+- Player IPs are sent to ip-api.com for geolocation.
+- If a game disconnects you or cannot find matches, add the matchmaking server to the
+  **Allow list** or increase the radius.
+
+## Other files in this folder
+`gui/`, `GeoFilter.ps1` and `GeoFilter-ON/OFF/STATO.bat` are Windows tools that turn the Geo-Filter of a
+**NetDuma R2** (DumaOS) on or off without opening the browser. The ASUS add-on does not need them.
