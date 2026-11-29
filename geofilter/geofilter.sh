@@ -8,7 +8,7 @@
 #                     status | flush
 # =====================================================================
 
-VERSION="1.6.1"
+VERSION="1.6.3"
 ADDON_DIR="/jffs/addons/geofilter"
 SCRIPT_PATH="$ADDON_DIR/geofilter.sh"
 PAGE_SRC="$ADDON_DIR/geofilter.asp"
@@ -225,6 +225,12 @@ flush_flows() {
 
 block_count() {
 	ipset list "$IPSET_NAME" 2>/dev/null | grep -cE '^([0-9]{1,3}\.){3}[0-9]{1,3}'
+}
+
+# Solo i blocchi temporanei: le voci della lista Negati (timeout 0) vengono
+# rimesse subito da fw_apply, quindi non contano come "sbloccate"
+temp_block_count() {
+	ipset list "$IPSET_NAME" 2>/dev/null | grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}' | grep -vc ' timeout 0$'
 }
 
 # ---------------------------------------------------------------------
@@ -611,8 +617,13 @@ run_daemon() {
 	fi
 	touch "$GEO_CACHE" "$PING_CACHE" "$LAT_CACHE" "$HOSTS_DB"
 	rmdir "$TMP_DIR/probe.lock" 2>/dev/null   # misura interrotta da un daemon precedente
+	# un solo daemon: un secondo daemon con la configurazione vecchia continuerebbe
+	# a bloccare anche dopo aver disattivato il filtro
+	kill_daemons
 	echo $$ > "$PID_FILE"
-	trap 'rm -f "$PID_FILE"; exit 0' TERM INT
+	# alla chiusura toglie il file PID solo se e' ancora il suo (non quello di un
+	# daemon nuovo, avviato mentre questo finiva il suo "sleep")
+	trap '[ "$(cat "$PID_FILE" 2>/dev/null)" = "$$" ] && rm -f "$PID_FILE"; exit 0' TERM INT
 	load_config
 	LAST_LOOKUP=0
 	_tick=0
@@ -621,6 +632,10 @@ run_daemon() {
 		if [ -f "$RELOAD_FLAG" ]; then
 			rm -f "$RELOAD_FLAG"
 			load_config
+			# le decisioni dell'ultimo giro e l'elenco host sono della configurazione
+			# vecchia: li svuota il daemon stesso, cosi' merge_hosts non puo' riportarli
+			: > "$TMP_DIR/decisions"
+			: > "$HOSTS_DB"
 		fi
 		if [ "$CFG_ENABLED" = "1" ] && [ -n "$CFG_DEVICES" ]; then
 			process_cycle
@@ -663,11 +678,20 @@ start_daemon() {
 	rmdir "$TMP_DIR/start.lock"
 }
 
+# Ferma ogni processo del daemon, anche quelli rimasti senza file PID, tranne
+# chi la chiama. ps scrive su file e non dentro $(...): una subshell avrebbe la
+# stessa riga di comando del daemon e verrebbe scambiata per un altro daemon.
+kill_daemons() {
+	mkdir -p "$TMP_DIR"
+	ps w > "$TMP_DIR/ps.$$" 2>/dev/null
+	awk -v self="$$" '/geofilter\.sh daemon/ && $1 != self { print $1 }' "$TMP_DIR/ps.$$" > "$TMP_DIR/pids.$$"
+	while read -r _p; do kill "$_p" 2>/dev/null; done < "$TMP_DIR/pids.$$"
+	rm -f "$TMP_DIR/ps.$$" "$TMP_DIR/pids.$$"
+}
+
 stop_daemon() {
-	if daemon_running; then
-		kill "$(cat "$PID_FILE")" 2>/dev/null
-		rm -f "$PID_FILE"
-	fi
+	kill_daemons
+	rm -f "$PID_FILE"
 }
 
 # ---------------------------------------------------------------------
@@ -828,8 +852,11 @@ do_startup() {
 
 do_restart() {
 	load_config
-	if [ "$CFG_FILTER" != "1" ]; then
-		log "Filtro non attivo: sbloccati $(block_count) host"
+	# Applica (e ogni riavvio) sblocca sempre tutti i server
+	if [ "$CFG_FILTER" = "1" ]; then
+		log "Impostazioni applicate: sbloccati $(temp_block_count) host (quelli fuori raggio verranno ribloccati se il gioco li ricontatta)"
+	else
+		log "Filtro non attivo: sbloccati $(temp_block_count) host"
 	fi
 	# il flag va messo PRIMA di svuotare l'ipset: un giro del daemon gia' in
 	# corso (con la vecchia configurazione) lo vede e non aggiunge nuovi blocchi
@@ -869,7 +896,9 @@ case "$1" in
 	stop)       stop_daemon; fw_remove ;;
 	restart)    do_restart ;;
 	firewall)   fw_apply ;;
-	flush)      ipset flush "$IPSET_NAME" 2>/dev/null; fw_apply; flush_flows
+	# "Sblocca tutti" salva anche le impostazioni: il flag le fa ricaricare al daemon
+	# e, messo prima dello svuotamento, evita che un giro in corso riblocchi subito
+	flush)      touch "$RELOAD_FLAG"; ipset flush "$IPSET_NAME" 2>/dev/null; fw_apply; flush_flows
 	            rm -f "$HOSTS_DB" "$LAT_CACHE"; touch "$HOSTS_DB" "$LAT_CACHE" ;;
 	daemon)     run_daemon ;;
 	status)     do_status ;;

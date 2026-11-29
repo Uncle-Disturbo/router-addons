@@ -42,7 +42,9 @@ It limits online matches to servers and players within a radius of your home.
 - **Allow/Deny lists**: with the buttons in the table or on the map dots.
 - **Multiple devices**: filters only the chosen consoles/PCs; the rest of the network is not touched.
 - **Preview**: when you change the radius you immediately see which hosts would enter or leave.
-- **Unblock all**: removes all temporary blocks at once.
+- **Unblock all**: removes all temporary blocks at once and saves the settings.
+  **Apply** (and the Allow/Deny buttons) also unblocks all servers: with the filter on,
+  out-of-range servers are blocked again as soon as the game contacts them.
 - **Italian / English**: the page is in Italian if the router interface is in Italian,
   in English with any other language (CSV included, with a comma as separator).
 

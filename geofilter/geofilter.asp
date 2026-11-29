@@ -750,6 +750,7 @@ oppure clicca sulla mappa.</div>
 	<input type="button" class="button_gen" value="Applica" data-en="Apply" onclick="applySettings();">
 	<input type="button" class="button_gen" value="Sblocca tutti" data-en="Unblock all" onclick="flushBlocks();">
 </div>
+<div style="color:#AAA;font-size:11px;text-align:center;margin-top:4px" data-en="Apply saves the settings and unblocks all servers (the Allow/Deny buttons in the table and on the map do too). With the filter on, out-of-range servers are blocked again when the game contacts them.">Applica salva le impostazioni e sblocca tutti i server (anche i pulsanti Consenti/Nega nella tabella e sulla mappa). Con il filtro attivo, quelli fuori raggio vengono ribloccati quando il gioco li ricontatta.</div>
 
 <table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable_table" id="gf_hosts" style="margin-top:10px">
 <thead><tr><td colspan="9"><span data-en="Last 10 detected connections">Ultime 10 connessioni rilevate</span>
