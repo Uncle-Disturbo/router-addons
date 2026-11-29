@@ -9,7 +9,7 @@
 #                  status | remount | clear
 # =====================================================================
 
-VERSION="1.3.0"
+VERSION="1.3.1"
 # NM_*: percorsi alternativi, usati solo dai test in locale
 ADDON_DIR="${NM_ADDON:-/jffs/addons/netmon}"
 SCRIPT_PATH="$ADDON_DIR/netmon.sh"
@@ -721,11 +721,25 @@ remount_menutree() {
 	mount -o bind /tmp/menuTree.js /www/require/modules/menuTree.js
 }
 
+# Le pagine utente (/www/user/userN.asp) e /tmp/menuTree.js sono condivisi
+# fra gli addon e all avvio partono insieme: un lock evita che due addon
+# prendano lo stesso slot o si cancellino a vicenda la voce di menu.
+ui_lock() {
+	_uil=0
+	while ! mkdir /tmp/addons_webui.lock 2>/dev/null; do
+		_uil=$((_uil + 1))
+		[ $_uil -ge 30 ] && break
+		sleep 1
+	done
+}
+ui_unlock() { rmdir /tmp/addons_webui.lock 2>/dev/null; }
 mount_ui() {
+	ui_lock
 	menu_tag
 	am_get_webui_page "$PAGE_SRC"
 	if [ "$am_webui_page" = "none" ]; then
 		log "Nessuno slot libero per la pagina web (max 20 addon)"
+		ui_unlock
 		return 1
 	fi
 	cp -f "$PAGE_SRC" "/www/user/$am_webui_page"
@@ -750,10 +764,12 @@ mount_ui() {
 			log "Voce di menu non aggiunta: apri direttamente http://router/$am_webui_page"
 		fi
 	fi
+	ui_unlock
 	log "Pagina web montata come $am_webui_page"
 }
 
 unmount_ui() {
+	ui_lock
 	_page="$(cat "$TMP_DIR/page" 2>/dev/null)"
 	if [ -z "$_page" ]; then
 		am_get_webui_page "$PAGE_SRC"
@@ -766,6 +782,7 @@ unmount_ui() {
 		fi
 		rm -f "/www/user/$_page"
 	fi
+	ui_unlock
 }
 
 # ---------------------------------------------------------------------
