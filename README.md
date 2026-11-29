@@ -279,6 +279,3 @@ The second command also deletes the Line Monitor history.
 - IPv4 only.
 - IP geolocation is not perfect: cloud servers (Azure, AWS) are sometimes placed at the company's headquarters instead of the data center.
 - Geo-Filter and Line Monitor send the IP addresses of game servers and players to ip-api.com to find their location.
-## Other files
-
-`geofilter/gui`, `GeoFilter.ps1` and the `GeoFilter-*.bat` files are optional Windows tools for the Geo-Filter of a **NetDuma R2** router (DumaOS). The ASUS add-on does not need them.

@@ -8,3 +8,7 @@
 !/netmon/
 !/gamemode/
 !/docs/
+# Strumenti Windows per il NetDuma R2: restano solo in locale
+/geofilter/gui/
+/geofilter/GeoFilter.ps1
+/geofilter/GeoFilter-*.bat

@@ -85,7 +85,3 @@ Only `geofilter.sh` and `geofilter.asp` go on the router.
 - Player IPs are sent to ip-api.com for geolocation.
 - If a game disconnects you or cannot find matches, add the matchmaking server to the
   **Allow list** or increase the radius.
-
-## Other files in this folder
-`gui/`, `GeoFilter.ps1` and `GeoFilter-ON/OFF/STATO.bat` are Windows tools that turn the Geo-Filter of a
-**NetDuma R2** (DumaOS) on or off without opening the browser. The ASUS add-on does not need them.
