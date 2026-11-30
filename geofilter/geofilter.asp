@@ -21,20 +21,21 @@
 <script language="JavaScript" type="text/javascript" src="/help.js"></script>
 <script language="JavaScript" type="text/javascript" src="/validator.js"></script>
 <style>
-#gf_map { width: 100%; height: 430px; border-radius: 6px; background: #1b1f22; }
+#gf_map { width: 100%; height: 430px; border-radius: 12px; border: 1px solid var(--line); background: var(--tile); }
 .gf-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6); }
 .gf-bar { display: flex; align-items: center; gap: 10px; margin: 8px 0; flex-wrap: wrap; color: #FFF; }
-.gf-bar input[type=range] { flex: 1; min-width: 220px; accent-color: #00e1ff; }
+.gf-bar input[type=range] { flex: 1; min-width: 220px; }
 .gf-stat { display: inline-block; padding: 3px 9px; border-radius: 10px; font-weight: bold; background: #2b373b; color: #FFF; }
 .gf-on { background: #1f7a3d; } .gf-off { background: #7a1f1f; } .gf-spec { background: #6b5a14; }
 .gf-home { font-size: 22px; line-height: 30px; text-align: center; color: #001018; background: #00e1ff;
   border: 2px solid #FFF; border-radius: 50%; box-shadow: 0 0 10px #00e1ff; cursor: move; }
 .gf-handle { background: #FFF; border: 3px solid #00e1ff; border-radius: 50%; cursor: ew-resize; box-shadow: 0 0 6px #00e1ff; }
-.gf-legend span { display: inline-block; margin-right: 12px; color: #FFF; }
+.gf-legend span { display: inline-block; margin-right: 12px; color: var(--ink-2); font-size: 11px; }
 .gf-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
 #gf_hosts td, #gf_hosts th { text-align: center; padding: 4px; }
-.gf-btn { padding: 2px 8px; font-size: 11px; cursor: pointer; border-radius: 3px; border: 0; color: #FFF; }
-.gf-btn-allow { background: #2a6fdb; } .gf-btn-deny { background: #8e2fb5; } .gf-btn-clear { background: #555; }
+.gf-btn { height: 22px; padding: 0 9px; font: 600 11px inherit; font-family: inherit; cursor: pointer; border-radius: 11px; border: 1px solid var(--ctl); background: var(--surface); color: var(--ink-2); }
+.gf-btn:hover { background: var(--ctl-on); color: #fff; }
+.gf-btn-allow { border-color: var(--ok); color: var(--ok); } .gf-btn-deny { border-color: var(--bad); color: var(--bad); }
 .gf-devices label { display: inline-block; min-width: 220px; margin: 2px 6px 2px 0; color: #FFF; }
 .gf-note { color: #FFCC00; font-size: 12px; }
 .leaflet-popup-content { font-size: 12px; color: #222; }
@@ -45,6 +46,122 @@
 .gf-server-tip:before { border-top-color: #00e1ff !important; }
 .gf-server-panel { margin: 0 0 8px 0; padding: 7px 10px; background: #2b373b; border-left: 3px solid #00e1ff; border-radius: 4px; color: #FFF; }
 textarea.gf-list { width: 98%; height: 46px; font-family: monospace; }
+</style>
+<style id="ax-skin">
+/* Arteria skin: the look of Arteria (https://github.com/IfSugar/arteria), so these pages and Arteria's
+   read as one set. Its colours, sizes and control styles come from Arteria's arteria.asp, used under the
+   MIT License below. The same block is in geofilter.asp, netmon.asp and gamemode.asp: change all three together.
+   On ROG and TUF routers the firmware is black with red or amber, and axTheme() adds th-rog / th-tuf, as Arteria does.
+
+   Arteria - MIT License
+
+   Copyright (c) 2026 Iva Antonova
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+*/
+.ax { --surface: #2b3539; --line: #3d4a4f; --axis: #4a585d; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #93a9b1; --accent: #ffcc00;
+	--dn: #59c3ff; --up: #ff8a3d; --dnt: #9bdcff; --upt: #ffb27a; --ok: #3ddc97; --bad: #ff9c8a; --warn: #ffcc00;
+	--ctl: #6b7b80; --ctl-on: #3a4549; --field: #1f272a; --track: #1a2225; --tile: #1c2427; --bar-line: #7d8c90;
+	font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; color: var(--ink); font-size: 12px; }
+.ax.th-rog, .ax.th-tuf { --surface: #17181a; --line: #2d2f32; --axis: #3d4043; --muted: #a2a6a9; --ctl: #4c5054; --ctl-on: #2b2d30;
+	--field: #101112; --track: #0e0f10; --tile: #101112; --bar-line: #5c6064; }
+.ax.th-rog { --accent: #ff3349; }
+.ax.th-tuf { --accent: #ffbb28; }
+/* title: Arteria's selected tab, on the line under it */
+.ax .formfonttitle { display: inline-block; margin: 0; padding: 0 6px 6px; font-size: 15px; font-weight: 600; color: #fff; border-bottom: 2px solid var(--accent); }
+.ax .splitLine { margin: -1px 0 12px 0 !important; width: auto !important; height: 1px !important; background: var(--bar-line) !important; border: 0 !important; }
+.ax .formfontdesc { color: var(--ink-2); font-size: 12px; line-height: 1.55; margin: 0 0 12px 0; }
+/* status: Arteria's pill with a dot */
+.ax .gm-bar, .ax .nm-bar, .ax .gf-bar { gap: 8px; margin: 10px 0; color: var(--ink); }
+.ax .gm-stat, .ax .nm-stat, .ax .gf-stat { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 13px; border-radius: 15px;
+	border: 1px solid var(--ctl); background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; vertical-align: middle; }
+.ax .gm-stat:before, .ax .nm-stat:before, .ax .gf-stat:before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--muted); flex: none; }
+.ax .gm-ok:before, .ax .nm-ok:before, .ax .gf-on:before { background: var(--ok); animation: axblink 1.6s ease-in-out infinite; }
+.ax .gm-bad, .ax .nm-bad, .ax .gf-off { border-color: var(--bad); }
+.ax .gm-bad:before, .ax .nm-bad:before, .ax .gf-off:before { background: var(--bad); }
+.ax .gm-warn:before, .ax .gf-spec:before { background: var(--warn); }
+.ax .gm-idle:before, .ax .nm-game:before { background: var(--dn); }
+.ax .nm-game:before { animation: axblink 1.6s ease-in-out infinite; }
+@keyframes axblink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .ax .gm-stat:before, .ax .nm-stat:before, .ax .gf-stat:before { animation: none !important; } }
+/* tiles: Arteria's cards, the colour on the number */
+.ax .gm-tiles, .ax .nm-tiles { gap: 12px; margin: 12px 0; }
+.ax .gm-tile, .ax .nm-tile { background: var(--surface); border: 1px solid var(--line) !important; border-radius: 12px; padding: 12px 14px; min-height: 0; color: var(--ink); }
+.ax .gm-tile .l, .ax .nm-tile .l { font-size: 10.5px; line-height: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ax .gm-tile .v, .ax .nm-tile .v { font-size: 24px; line-height: 28px; font-weight: 700; margin: 6px 0 2px 0; }
+.ax .gm-tile .v small, .ax .nm-tile .v small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.ax .gm-tile .s, .ax .nm-tile .s { font-size: 10.5px; line-height: 14px; color: var(--muted); }
+.ax .gm-g .v, .ax .nm-g .v { color: var(--ok); }
+.ax .nm-y .v { color: var(--warn); }
+.ax .nm-r .v { color: var(--bad); }
+.ax .ax-track { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; margin: 6px 0 5px 0; }
+.ax .ax-track > div { height: 4px; border-radius: 2px; }
+.ax .ax-dn { color: var(--dnt); } .ax .ax-up { color: var(--upt); }
+.ax .ax-chip { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.ax .ax-chip i { display: inline-block; width: 8px; height: 8px; border-radius: 4px; flex: none; }
+/* section titles: Arteria's eyebrow */
+.ax .gm-h, .ax .nm-h { margin: 18px 2px 7px 2px; font-size: 10.5px; line-height: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ax .gm-h .gm-legend, .ax .gm-h .gm-note, .ax .nm-h .nm-note, .ax .nm-h .r { text-transform: none; letter-spacing: 0; }
+.ax .gm-legend, .ax .nm-legend { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.ax .gm-note, .ax .nm-note, .ax .gf-note { color: var(--warn); font-size: 11.5px; }
+.ax .gm-empty, .ax .nm-empty { color: var(--muted); }
+/* tables: one card, rows on hairlines */
+.ax table.FormTable, .ax table.FormTable_table { border-collapse: separate !important; border-spacing: 0; border: 1px solid var(--line) !important;
+	border-radius: 12px; background: var(--surface) !important; overflow: hidden; }
+.ax table.FormTable > * > tr > th, .ax table.FormTable > * > tr > td,
+.ax table.FormTable_table > * > tr > th, .ax table.FormTable_table > * > tr > td { border: 0 !important; border-top: 1px solid var(--line) !important;
+	background: transparent !important; color: var(--ink) !important; font-size: 12px; padding: 8px 10px !important; }
+.ax table.FormTable > :first-child > tr:first-child > *, .ax table.FormTable_table > :first-child > tr:first-child > * { border-top: 0 !important; }
+.ax table.FormTable_table > * > tr > th, .ax table.FormTable > thead > tr > td, .ax table.FormTable_table > thead > tr > td {
+	background: var(--tile) !important; color: var(--muted) !important; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.ax table.FormTable > tbody > tr > th { color: var(--ink-2) !important; font-weight: 600; text-align: left; vertical-align: top; padding-top: 12px !important; }
+.ax table.FormTable_table > tbody > tr:hover > td { background: rgba(255,255,255,.035) !important; }
+.ax .gm-scroll { border-radius: 12px; }
+.ax .gm-scroll thead th { background: var(--tile) !important; }
+.ax .gm-modes label, .ax .gm-prof, .ax .gf-devices label { color: var(--ink); }
+/* the firmware paints every span in a FormTable cell yellow on grey (form_style.css): not here */
+.ax table.FormTable td span, .ax table.FormTable_table td span { background-color: transparent !important; }
+.ax table.FormTable td span:not([class]), .ax table.FormTable_table td span:not([class]), .ax table.FormTable_table td .ax-chip { color: inherit; }
+.ax .gm-modes label small, .ax .gm-prof small { color: var(--muted); }
+/* fields and buttons: Arteria's controls */
+.ax input[type=text], .ax textarea, .ax select.input_option { background: var(--field) !important; background-image: none !important; border: 1px solid var(--ctl) !important;
+	border-radius: 6px !important; color: var(--ink) !important; font-family: inherit; font-size: 12px; height: 28px; padding: 0 8px; box-shadow: none !important; }
+.ax textarea { height: 52px; padding: 6px 8px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+.ax select.input_option { padding: 0 4px; }
+.ax option { background: var(--field); color: var(--ink); }
+.ax input[type=text]:focus, .ax textarea:focus, .ax select.input_option:focus { outline: none; border-color: var(--dn) !important; box-shadow: 0 0 0 2px rgba(89,195,255,.25) !important; }
+.ax input[type=checkbox], .ax input[type=radio], .ax input[type=range] { accent-color: var(--accent); }
+.ax .button_gen { height: 34px; min-width: 0; margin: 0; padding: 0 16px; border-radius: 17px !important; border: 1px solid var(--ctl) !important;
+	background: var(--surface) !important; color: var(--ink) !important; font: 600 12px system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+	box-shadow: none !important; text-shadow: none !important; cursor: pointer; vertical-align: middle; }
+.ax .button_gen:hover { background: var(--ctl-on) !important; color: #fff !important; }
+.ax .button_gen:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ax .apply_gen { display: flex; justify-content: center; gap: 10px; margin: 14px 0 8px 0; background: transparent !important; border: 0 !important; height: auto; }
+.ax .apply_gen .button_gen:first-child { border-color: var(--accent) !important; color: #fff !important; }
+/* boxes with advice or a warning */
+.ax .gm-advice, .ax .nm-advice, .ax .gf-server-panel { background: var(--surface); border: 1px solid var(--line) !important; border-radius: 12px;
+	padding: 10px 14px; margin: 10px 0; color: var(--ink); line-height: 1.55; }
+.ax .gm-alert { border-color: var(--bad) !important; }
+/* the credit line at the bottom of the page (Arteria's MIT License) */
+.ax .ax-credit { margin: 14px 0 2px 0; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; text-align: right; }
+.ax .ax-credit a { color: var(--muted); text-decoration: underline; }
+.ax .ax-credit a:hover { color: var(--ink-2); }
 </style>
 <script>
 var custom_settings = <% get_custom_settings(); %>;
@@ -278,9 +395,9 @@ function renderServerPanel(servers, hosts) {
 		var drop = hosts.filter(function (h) { return h[1] === "pinglimit" && h[9] < 15 && h[10] !== "peer"; })[0];
 		el.innerHTML = drop
 			? "&#9940; <b>" + T("Server scartato per ping alto:", "Server dropped for high ping:") + "</b> " + placeText(drop) + " &middot; ping " +
-			  pingText(drop) + " &gt; " + cfg.pinglimit + " ms &middot; <span style='color:#AAA'>" +
+			  pingText(drop) + " &gt; " + cfg.pinglimit + " ms &middot; <span style='color:var(--muted)'>" +
 			  T("il gioco cerchera' un'altra partita", "the game will look for another match") + "</span>"
-			: "<span style='color:#AAA'>&#127918; " + T("Nessuna partita in corso", "No match in progress") + "</span>";
+			: "<span style='color:var(--muted)'>&#127918; " + T("Nessuna partita in corso", "No match in progress") + "</span>";
 		return;
 	}
 	el.innerHTML = servers.map(function (h) {
@@ -289,7 +406,7 @@ function renderServerPanel(servers, hosts) {
 			d + " km &middot; ping " + pingText(h) +
 			(h[1] === "pinglimit" ? " <b style='color:" + GF_COLORS.pinglimit + "'>" + T("(oltre il Ping Limit)", "(over the Ping Limit)") + "</b>" : "") +
 			(h[12] ? " &middot; " + T("traffico ", "traffic ") + (Math.round(h[12] * 8 / 100) / 10) + " kbit/s" : "") +
-			" &middot; <span style='color:#AAA'>" + esc(h[0]) + ":" + esc(h[11]) + "</span>";
+			" &middot; <span style='color:var(--muted)'>" + esc(h[0]) + ":" + esc(h[11]) + "</span>";
 	}).join("<br>");
 }
 
@@ -337,12 +454,12 @@ function renderHosts(st) {
 			esc(dev) + "</td><td>" + (age < 10 ? T("ora", "now") : T(age + "s fa", age + "s ago")) + "</td><td>" + actionButtons(ip) + "</td></tr>");
 	});
 	if (hosts.length > GF_TABLE_ROWS)
-		rows.push("<tr><td colspan='9' style='color:#AAA'>" + T("Mostrate le ultime " + GF_TABLE_ROWS + " di " + hosts.length +
+		rows.push("<tr><td colspan='9' style='color:var(--muted)'>" + T("Mostrate le ultime " + GF_TABLE_ROWS + " di " + hosts.length +
 			" connessioni degli ultimi 10 minuti. Usa \"Scarica CSV\" per l'elenco completo.",
 			"Showing the last " + GF_TABLE_ROWS + " of " + hosts.length +
 			" connections from the last 10 minutes. Use \"Download CSV\" for the full list.") + "</td></tr>");
 	document.getElementById("gf_hosts_body").innerHTML = rows.length ? rows.join("") :
-		"<tr><td colspan='9' style='color:#AAA'>" + T("Nessuna connessione rilevata. Avvia una partita sulla console.",
+		"<tr><td colspan='9' style='color:var(--muted)'>" + T("Nessuna connessione rilevata. Avvia una partita sulla console.",
 		"No connections detected. Start a match on the console.") + "</td></tr>";
 }
 
@@ -442,7 +559,7 @@ function renderDevices(list) {
 		var d = knownDevices[ip];
 		return "<label><input type='checkbox' class='gf-devchk' value='" + esc(ip) + "'" +
 			(cfg.devices.indexOf(ip) >= 0 ? " checked" : "") + " onchange='gfDevChange()'> " +
-			esc(d.name === "*" ? T("Sconosciuto", "Unknown") : d.name) + " <span style='color:#AAA'>" + esc(ip) + "</span></label>";
+			esc(d.name === "*" ? T("Sconosciuto", "Unknown") : d.name) + " <span style='color:var(--muted)'>" + esc(ip) + "</span></label>";
 	}).join("");
 }
 
@@ -576,9 +693,20 @@ function renderLegend() {
 		}).join("");
 }
 
+/* Arteria skin: the router's own theme (rog_support / tuf_support from state.js), as Arteria picks it */
+function axTheme() {
+	var t = "";
+	try { t = window.rog_support ? "rog" : (window.tuf_support ? "tuf" : ""); } catch (e) { /* no firmware globals: the standard theme */ }
+	if (t) document.getElementById("ax").className += " th-" + t;
+	/* credit line: Italian if the router is in Italian, English otherwise (as the rest of the page) */
+	var it = (document.getElementById("preferred_lang") || {}).value === "IT", a = "<a href='https://github.com/IfSugar/arteria' target='_blank' rel='noopener'>Arteria</a>";
+	document.getElementById("ax_credit").innerHTML = it ? "Grafica basata su " + a + " di Iva Antonova &middot; licenza MIT" : "Look based on " + a + " by Iva Antonova &middot; MIT License";
+	return t;
+}
 function initial() {
 	/* un errore nel menu Asus non deve bloccare il Geo-Filter */
 	try { if (typeof show_menu === "function") show_menu(); } catch (e) { if (window.console) console.error("show_menu:", e); }
+	axTheme();
 	translatePage();
 	loadConfig();
 	document.getElementById("gf_enable").checked = cfg.enabled;
@@ -651,6 +779,7 @@ function updateModeBadge() {
 <tr><td align="left" valign="top">
 <table width="760px" border="0" cellpadding="5" cellspacing="0" bordercolor="#6b8fa3" class="FormTitle" id="FormTitle">
 <tr><td bgcolor="#4D595D" colspan="3" valign="top">
+<div id="ax" class="ax">
 <div>&nbsp;</div>
 <div class="formfonttitle">Game - Geo-Filter</div>
 <div style="margin:10px 0 10px 5px;" class="splitLine"></div>
@@ -671,7 +800,7 @@ oppure clicca sulla mappa.</div>
 	<input type="button" class="button_gen" id="gf_locate_btn" value="Autolocalizza" data-en="Locate me" onclick="autoLocate();">
 	<input type="button" class="button_gen" value="Centra" data-en="Center" onclick="fitRadius();">
 </div>
-<div id="gf_locate_info" style="color:#AAA;font-size:11px;margin:-4px 0 6px 0"></div>
+<div id="gf_locate_info" style="color:var(--muted);font-size:11px;margin:-4px 0 6px 0"></div>
 <div id="gf_server" class="gf-server-panel"></div>
 
 <div id="gf_map"></div>
@@ -690,7 +819,7 @@ oppure clicca sulla mappa.</div>
 <tr>
 	<th width="35%" data-en="Enable Geo-Filter">Abilita Geo-Filter</th>
 	<td><input type="checkbox" id="gf_enable" onchange="toggleEnable(this);">
-		<span style="color:#AAA;font-size:11px" data-en="When disabled, all servers are unblocked immediately">Disattivando, tutti i server vengono sbloccati subito</span></td>
+		<span style="color:var(--muted);font-size:11px" data-en="When disabled, all servers are unblocked immediately">Disattivando, tutti i server vengono sbloccati subito</span></td>
 </tr>
 <tr>
 	<th data-en="Mode">Modalita'</th>
@@ -702,7 +831,7 @@ oppure clicca sulla mappa.</div>
 <tr>
 	<th data-en="Game<br><span style='font-weight:normal;font-size:11px'>Filters only this game's traffic</span>">Gioco<br><span style="font-weight:normal;font-size:11px">Filtra solo il traffico di questo gioco</span></th>
 	<td><select id="gf_game" class="input_option" onchange="updateGameUI();markDirty();"></select>
-	<div id="gf_game_info" style="color:#AAA;font-size:11px;margin-top:4px"></div>
+	<div id="gf_game_info" style="color:var(--muted);font-size:11px;margin-top:4px"></div>
 	<div id="gf_ports_row" style="display:none;margin-top:4px">
 		<span data-en="UDP ports:">Porte UDP:</span> <input type="text" id="gf_ports" class="input_25_table" style="width:200px"
 			placeholder="es. 3074-3079,9000" data-en-ph="e.g. 3074-3079,9000" onchange="markDirty();">
@@ -728,7 +857,7 @@ oppure clicca sulla mappa.</div>
 	<th data-en="Ping Limit (ms)<br><span style='font-weight:normal;font-size:11px'>Block the match server if its ping is over the threshold. 0 = off</span>">Ping Limit (ms)<br><span style="font-weight:normal;font-size:11px">Blocca il server della partita se il ping supera la soglia. 0 = non attivo</span></th>
 	<td><input type="text" id="gf_pinglimit" class="input_6_table" maxlength="3" style="width:50px" onchange="pingLimitChange(this);"> ms
 		<span class="gf-note" data-en="(0 = off: setting 0 turns the Ping Limit off immediately and all servers are unblocked)">(0 = non attivo: impostando 0 il Ping Limit si spegne subito e tutti i server vengono sbloccati)</span>
-		<div style="color:#AAA;font-size:11px;margin-top:4px" data-en="The router measures the server as soon as the match starts (ping, or traceroute if the server does not answer: in that case the value is shown with ~). If it is too slow it is blocked for 15 minutes: the current match is interrupted and the game looks for another one.">Il router misura il server appena inizia la partita (ping, oppure traceroute se il
+		<div style="color:var(--muted);font-size:11px;margin-top:4px" data-en="The router measures the server as soon as the match starts (ping, or traceroute if the server does not answer: in that case the value is shown with ~). If it is too slow it is blocked for 15 minutes: the current match is interrupted and the game looks for another one.">Il router misura il server appena inizia la partita (ping, oppure traceroute se il
 		server non risponde: in quel caso il valore e' indicato con ~). Se e' troppo lento viene bloccato per 15 minuti:
 		la partita in corso si interrompe e il gioco ne cerca un'altra.</div></td>
 </tr>
@@ -750,7 +879,7 @@ oppure clicca sulla mappa.</div>
 	<input type="button" class="button_gen" value="Applica" data-en="Apply" onclick="applySettings();">
 	<input type="button" class="button_gen" value="Sblocca tutti" data-en="Unblock all" onclick="flushBlocks();">
 </div>
-<div style="color:#AAA;font-size:11px;text-align:center;margin-top:4px" data-en="Apply saves the settings and unblocks all servers (the Allow/Deny buttons in the table and on the map do too). With the filter on, out-of-range servers are blocked again when the game contacts them.">Applica salva le impostazioni e sblocca tutti i server (anche i pulsanti Consenti/Nega nella tabella e sulla mappa). Con il filtro attivo, quelli fuori raggio vengono ribloccati quando il gioco li ricontatta.</div>
+<div style="color:var(--muted);font-size:11px;text-align:center;margin-top:4px" data-en="Apply saves the settings and unblocks all servers (the Allow/Deny buttons in the table and on the map do too). With the filter on, out-of-range servers are blocked again when the game contacts them.">Applica salva le impostazioni e sblocca tutti i server (anche i pulsanti Consenti/Nega nella tabella e sulla mappa). Con il filtro attivo, quelli fuori raggio vengono ribloccati quando il gioco li ricontatta.</div>
 
 <table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable_table" id="gf_hosts" style="margin-top:10px">
 <thead><tr><td colspan="9"><span data-en="Last 10 detected connections">Ultime 10 connessioni rilevate</span>
@@ -759,6 +888,8 @@ oppure clicca sulla mappa.</div>
 <tbody id="gf_hosts_body"></tbody>
 </table>
 <div class="gf-note" style="margin-top:8px" data-en="Note: geolocation uses ip-api.com (free external service). Blocked hosts stay blocked for 1 hour (15 minutes if dropped for high ping), until &quot;Unblock all&quot; or until you disable the Geo-Filter.">Nota: la geolocalizzazione usa ip-api.com (servizio esterno gratuito). Gli host bloccati restano bloccati per 1 ora (15 minuti se scartati per ping alto), fino a "Sblocca tutti" o finché non disattivi il Geo-Filter.</div>
+<div class="ax-credit" id="ax_credit"></div>
+</div>
 </td></tr></table>
 </td></tr></table>
 </td>

@@ -28,25 +28,142 @@
 .nm-tile .v small { font-size: 13px; font-weight: normal; color: #cfd8dc; }
 .nm-tile .s { font-size: 11px; color: #cfd8dc; }
 .nm-g { border-left-color: #2ecc71; } .nm-y { border-left-color: #f1c40f; } .nm-r { border-left-color: #e74c3c; } .nm-n { border-left-color: #555; }
-.nm-chart { position: relative; background: #1b2226; border-radius: 6px; margin: 6px 0 2px 0; }
+.nm-chart { position: relative; clear: both; background: var(--tile); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 6px 0 2px 0; }
 .nm-chart canvas { display: block; width: 100%; }
-.nm-tip { position: absolute; pointer-events: none; background: rgba(0,20,26,.92); border: 1px solid #00e1ff; color: #FFF;
-  font-size: 11px; padding: 4px 7px; border-radius: 4px; white-space: nowrap; display: none; z-index: 5; }
-.nm-legend { color: #cfd8dc; font-size: 11px; margin: 2px 0 6px 0; }
+.nm-tip { position: absolute; pointer-events: none; background: rgba(14,20,23,.93); border: 1px solid rgba(255,255,255,.2); color: var(--ink);
+  font-size: 11px; padding: 5px 9px; border-radius: 8px; white-space: nowrap; display: none; z-index: 5; }
+.nm-legend { color: var(--muted); font-size: 11px; margin: 2px 0 6px 0; }
 .nm-legend span { display: inline-block; margin-right: 12px; cursor: pointer; user-select: none; }
 .nm-legend span.off { opacity: .35; }
 .nm-legend span.nm-x { display: inline; margin: 0; cursor: inherit; }
 .nm-legend i { display: inline-block; width: 12px; height: 3px; vertical-align: middle; margin-right: 4px; }
 .nm-h { color: #FFF; font-weight: bold; margin: 14px 0 4px 0; font-size: 13px; }
 .nm-h .r { float: right; font-weight: normal; }
-.nm-rng { padding: 1px 7px; font-size: 11px; border: 1px solid #6b8fa3; background: #2b373b; color: #FFF; cursor: pointer; border-radius: 3px; }
-.nm-rng.on { background: #00a6bd; border-color: #00e1ff; }
+.nm-rng { height: 26px; padding: 0 11px; font: 600 11px inherit; font-family: inherit; border: 1px solid var(--ctl); background: var(--surface); color: var(--ink-2); cursor: pointer; border-radius: 13px; }
+.nm-rng:hover { color: #fff; }
+.nm-rng.on { background: var(--ctl-on); border-color: var(--accent); color: #fff; }
 table.nm-t td, table.nm-t th { text-align: center; padding: 4px; }
 .nm-advice { background: #2b373b; border-left: 3px solid #00e1ff; border-radius: 4px; padding: 8px 10px; color: #FFF; margin: 8px 0; line-height: 1.5; }
 .nm-pill { display: inline-block; padding: 1px 6px; border-radius: 8px; font-size: 11px; color: #FFF; }
-.nm-meter { display: inline-block; height: 8px; background: #00e1ff; border-radius: 4px; vertical-align: middle; }
+.nm-meter { display: inline-block; height: 4px; background: var(--dn); border-radius: 2px; vertical-align: middle; }
 .nm-note { color: #FFCC00; font-size: 12px; }
 .nm-empty { color: #9fb3b9; padding: 10px; text-align: center; }
+</style>
+<style id="ax-skin">
+/* Arteria skin: the look of Arteria (https://github.com/IfSugar/arteria), so these pages and Arteria's
+   read as one set. Its colours, sizes and control styles come from Arteria's arteria.asp, used under the
+   MIT License below. The same block is in geofilter.asp, netmon.asp and gamemode.asp: change all three together.
+   On ROG and TUF routers the firmware is black with red or amber, and axTheme() adds th-rog / th-tuf, as Arteria does.
+
+   Arteria - MIT License
+
+   Copyright (c) 2026 Iva Antonova
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+*/
+.ax { --surface: #2b3539; --line: #3d4a4f; --axis: #4a585d; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #93a9b1; --accent: #ffcc00;
+	--dn: #59c3ff; --up: #ff8a3d; --dnt: #9bdcff; --upt: #ffb27a; --ok: #3ddc97; --bad: #ff9c8a; --warn: #ffcc00;
+	--ctl: #6b7b80; --ctl-on: #3a4549; --field: #1f272a; --track: #1a2225; --tile: #1c2427; --bar-line: #7d8c90;
+	font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; color: var(--ink); font-size: 12px; }
+.ax.th-rog, .ax.th-tuf { --surface: #17181a; --line: #2d2f32; --axis: #3d4043; --muted: #a2a6a9; --ctl: #4c5054; --ctl-on: #2b2d30;
+	--field: #101112; --track: #0e0f10; --tile: #101112; --bar-line: #5c6064; }
+.ax.th-rog { --accent: #ff3349; }
+.ax.th-tuf { --accent: #ffbb28; }
+/* title: Arteria's selected tab, on the line under it */
+.ax .formfonttitle { display: inline-block; margin: 0; padding: 0 6px 6px; font-size: 15px; font-weight: 600; color: #fff; border-bottom: 2px solid var(--accent); }
+.ax .splitLine { margin: -1px 0 12px 0 !important; width: auto !important; height: 1px !important; background: var(--bar-line) !important; border: 0 !important; }
+.ax .formfontdesc { color: var(--ink-2); font-size: 12px; line-height: 1.55; margin: 0 0 12px 0; }
+/* status: Arteria's pill with a dot */
+.ax .gm-bar, .ax .nm-bar, .ax .gf-bar { gap: 8px; margin: 10px 0; color: var(--ink); }
+.ax .gm-stat, .ax .nm-stat, .ax .gf-stat { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 13px; border-radius: 15px;
+	border: 1px solid var(--ctl); background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; vertical-align: middle; }
+.ax .gm-stat:before, .ax .nm-stat:before, .ax .gf-stat:before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--muted); flex: none; }
+.ax .gm-ok:before, .ax .nm-ok:before, .ax .gf-on:before { background: var(--ok); animation: axblink 1.6s ease-in-out infinite; }
+.ax .gm-bad, .ax .nm-bad, .ax .gf-off { border-color: var(--bad); }
+.ax .gm-bad:before, .ax .nm-bad:before, .ax .gf-off:before { background: var(--bad); }
+.ax .gm-warn:before, .ax .gf-spec:before { background: var(--warn); }
+.ax .gm-idle:before, .ax .nm-game:before { background: var(--dn); }
+.ax .nm-game:before { animation: axblink 1.6s ease-in-out infinite; }
+@keyframes axblink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .ax .gm-stat:before, .ax .nm-stat:before, .ax .gf-stat:before { animation: none !important; } }
+/* tiles: Arteria's cards, the colour on the number */
+.ax .gm-tiles, .ax .nm-tiles { gap: 12px; margin: 12px 0; }
+.ax .gm-tile, .ax .nm-tile { background: var(--surface); border: 1px solid var(--line) !important; border-radius: 12px; padding: 12px 14px; min-height: 0; color: var(--ink); }
+.ax .gm-tile .l, .ax .nm-tile .l { font-size: 10.5px; line-height: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ax .gm-tile .v, .ax .nm-tile .v { font-size: 24px; line-height: 28px; font-weight: 700; margin: 6px 0 2px 0; }
+.ax .gm-tile .v small, .ax .nm-tile .v small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.ax .gm-tile .s, .ax .nm-tile .s { font-size: 10.5px; line-height: 14px; color: var(--muted); }
+.ax .gm-g .v, .ax .nm-g .v { color: var(--ok); }
+.ax .nm-y .v { color: var(--warn); }
+.ax .nm-r .v { color: var(--bad); }
+.ax .ax-track { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; margin: 6px 0 5px 0; }
+.ax .ax-track > div { height: 4px; border-radius: 2px; }
+.ax .ax-dn { color: var(--dnt); } .ax .ax-up { color: var(--upt); }
+.ax .ax-chip { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.ax .ax-chip i { display: inline-block; width: 8px; height: 8px; border-radius: 4px; flex: none; }
+/* section titles: Arteria's eyebrow */
+.ax .gm-h, .ax .nm-h { margin: 18px 2px 7px 2px; font-size: 10.5px; line-height: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ax .gm-h .gm-legend, .ax .gm-h .gm-note, .ax .nm-h .nm-note, .ax .nm-h .r { text-transform: none; letter-spacing: 0; }
+.ax .gm-legend, .ax .nm-legend { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.ax .gm-note, .ax .nm-note, .ax .gf-note { color: var(--warn); font-size: 11.5px; }
+.ax .gm-empty, .ax .nm-empty { color: var(--muted); }
+/* tables: one card, rows on hairlines */
+.ax table.FormTable, .ax table.FormTable_table { border-collapse: separate !important; border-spacing: 0; border: 1px solid var(--line) !important;
+	border-radius: 12px; background: var(--surface) !important; overflow: hidden; }
+.ax table.FormTable > * > tr > th, .ax table.FormTable > * > tr > td,
+.ax table.FormTable_table > * > tr > th, .ax table.FormTable_table > * > tr > td { border: 0 !important; border-top: 1px solid var(--line) !important;
+	background: transparent !important; color: var(--ink) !important; font-size: 12px; padding: 8px 10px !important; }
+.ax table.FormTable > :first-child > tr:first-child > *, .ax table.FormTable_table > :first-child > tr:first-child > * { border-top: 0 !important; }
+.ax table.FormTable_table > * > tr > th, .ax table.FormTable > thead > tr > td, .ax table.FormTable_table > thead > tr > td {
+	background: var(--tile) !important; color: var(--muted) !important; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.ax table.FormTable > tbody > tr > th { color: var(--ink-2) !important; font-weight: 600; text-align: left; vertical-align: top; padding-top: 12px !important; }
+.ax table.FormTable_table > tbody > tr:hover > td { background: rgba(255,255,255,.035) !important; }
+.ax .gm-scroll { border-radius: 12px; }
+.ax .gm-scroll thead th { background: var(--tile) !important; }
+.ax .gm-modes label, .ax .gm-prof, .ax .gf-devices label { color: var(--ink); }
+/* the firmware paints every span in a FormTable cell yellow on grey (form_style.css): not here */
+.ax table.FormTable td span, .ax table.FormTable_table td span { background-color: transparent !important; }
+.ax table.FormTable td span:not([class]), .ax table.FormTable_table td span:not([class]), .ax table.FormTable_table td .ax-chip { color: inherit; }
+.ax .gm-modes label small, .ax .gm-prof small { color: var(--muted); }
+/* fields and buttons: Arteria's controls */
+.ax input[type=text], .ax textarea, .ax select.input_option { background: var(--field) !important; background-image: none !important; border: 1px solid var(--ctl) !important;
+	border-radius: 6px !important; color: var(--ink) !important; font-family: inherit; font-size: 12px; height: 28px; padding: 0 8px; box-shadow: none !important; }
+.ax textarea { height: 52px; padding: 6px 8px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+.ax select.input_option { padding: 0 4px; }
+.ax option { background: var(--field); color: var(--ink); }
+.ax input[type=text]:focus, .ax textarea:focus, .ax select.input_option:focus { outline: none; border-color: var(--dn) !important; box-shadow: 0 0 0 2px rgba(89,195,255,.25) !important; }
+.ax input[type=checkbox], .ax input[type=radio], .ax input[type=range] { accent-color: var(--accent); }
+.ax .button_gen { height: 34px; min-width: 0; margin: 0; padding: 0 16px; border-radius: 17px !important; border: 1px solid var(--ctl) !important;
+	background: var(--surface) !important; color: var(--ink) !important; font: 600 12px system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+	box-shadow: none !important; text-shadow: none !important; cursor: pointer; vertical-align: middle; }
+.ax .button_gen:hover { background: var(--ctl-on) !important; color: #fff !important; }
+.ax .button_gen:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ax .apply_gen { display: flex; justify-content: center; gap: 10px; margin: 14px 0 8px 0; background: transparent !important; border: 0 !important; height: auto; }
+.ax .apply_gen .button_gen:first-child { border-color: var(--accent) !important; color: #fff !important; }
+/* boxes with advice or a warning */
+.ax .gm-advice, .ax .nm-advice, .ax .gf-server-panel { background: var(--surface); border: 1px solid var(--line) !important; border-radius: 12px;
+	padding: 10px 14px; margin: 10px 0; color: var(--ink); line-height: 1.55; }
+.ax .gm-alert { border-color: var(--bad) !important; }
+/* the credit line at the bottom of the page (Arteria's MIT License) */
+.ax .ax-credit { margin: 14px 0 2px 0; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; text-align: right; }
+.ax .ax-credit a { color: var(--muted); text-decoration: underline; }
+.ax .ax-credit a:hover { color: var(--ink-2); }
 </style>
 <script>
 var custom_settings = <% get_custom_settings(); %>;
@@ -101,7 +218,7 @@ var NM_CAUSES = {
 /* impostazioni: id del campo, chiave netmon_*, valore predefinito (gli stessi di setting() in netmon.sh) */
 var NM_FIELDS = [["nm_dev", "dev", ""], ["nm_target", "target", "1.1.1.1"], ["nm_gw", "gw", "auto"],
                  ["nm_thr", "thr", "30"], ["nm_down", "down", "0"], ["nm_up", "up", "0"]];
-var C = { gw: "#90a4ae", inet: "#00e1ff", match: "#ff9f43", down: "#2ecc71", up: "#b388ff", loss: "#e74c3c", grid: "#33424a", text: "#9fb3b9" };
+var C = { gw: "#90a4ae", inet: "#00e1ff", match: "#ff9f43", down: "#2ecc71", up: "#b388ff", loss: "#e74c3c", grid: "#3d4a4f", text: "#93a9b1" };	/* grid and text: the skin's line and muted (axTheme sets the ROG ones) */
 var st = null, hist = null, hourly = null, names = {}, lastStatT = 0, lastStatChange = 0, histRange = 24, profDays = 7;
 var liveOn = { gw: true, inet: true, match: true, down: true, up: true };
 var tableKey = "", devKey = "";
@@ -127,7 +244,7 @@ function ms(v) { return (v === null || v === undefined) ? "&ndash;" : (v < 0 ? L
 function f1(v, unit) { return (v === null || v === undefined) ? "&ndash;" : v.toFixed(1) + " " + unit; }
 /* nome del dispositivo: dalla tabella DHCP attuale, altrimenti quello salvato con l'evento */
 function devName(ip, saved) { return esc(names[ip] || saved || ip); }
-function sub(t) { return "<br><span style='color:#9fb3b9;font-size:11px'>" + esc(t) + "</span>"; }
+function sub(t) { return "<br><span style='color:var(--muted);font-size:11px'>" + esc(t) + "</span>"; }
 
 /* Statistiche di una colonna dei campioni (-1 = perso, null = non misurato).
    Stessa definizione di AWK_STATS in netmon.sh: se cambi una, cambia l'altra. */
@@ -465,7 +582,7 @@ function renderTalkers(s) {
 	}).join("");
 }
 
-function causePill(c) { var x = NM_CAUSES[c] || { t: c, c: "#555" }; return "<span class='nm-pill' style='background:" + x.c + "'>" + x.t + "</span>"; }
+function causePill(c) { var x = NM_CAUSES[c] || { t: c, c: "#555" }; return "<span class='ax-chip'><i style='background:" + x.c + "'></i>" + x.t + "</span>"; }
 
 function renderEvents(s) {
 	var tb = el("nm_events");
@@ -489,7 +606,7 @@ function renderMatches(s) {
 				(m[9] === null ? "&ndash;" : Math.round(m[9]) + " ms") + "'>" + LT("non risponde al ping", "no ping reply") + "</span>" : "<b>" + Math.round(m[4]) + " ms</b>") + "</td>" +
 			"<td>" + (m[5] === null ? "&ndash;" : Math.round(m[5]) + "&ndash;" + Math.round(m[6]) + " ms") + "</td>" +
 			"<td>" + f1(m[7], "ms") + "</td><td>" + f1(m[8], "%") + "</td>" +
-			"<td>" + (m[10] ? "<span style='color:#e74c3c'>" + m[10] + "</span>" : "0") + "</td></tr>";
+			"<td>" + (m[10] ? "<span style='color:var(--bad)'>" + m[10] + "</span>" : "0") + "</td></tr>";
 	}).join("");
 }
 
@@ -623,9 +740,20 @@ function setRange(h, btn) { histRange = h; selectBtn("nm_rng", btn); renderHisto
 function setDays(d, btn) { profDays = d; selectBtn("nm_days", btn); renderProfile(); }
 function toggleLive(k, e) { liveOn[k] = !liveOn[k]; e.className = liveOn[k] ? "" : "off"; if (st) renderLive(st); }
 
+/* Arteria skin: the router's own theme (rog_support / tuf_support from state.js), as Arteria picks it */
+function axTheme() {
+	var t = "";
+	try { t = window.rog_support ? "rog" : (window.tuf_support ? "tuf" : ""); } catch (e) { /* no firmware globals: the standard theme */ }
+	if (t) document.getElementById("ax").className += " th-" + t;
+	/* credit line: Italian if the router is in Italian, English otherwise (as the rest of the page) */
+	var it = (document.getElementById("preferred_lang") || {}).value === "IT", a = "<a href='https://github.com/IfSugar/arteria' target='_blank' rel='noopener'>Arteria</a>";
+	document.getElementById("ax_credit").innerHTML = it ? "Grafica basata su " + a + " di Iva Antonova &middot; licenza MIT" : "Look based on " + a + " by Iva Antonova &middot; MIT License";
+	return t;
+}
 function initial() {
 	applyLang();
 	try { if (typeof show_menu === "function") show_menu(); } catch (e) { if (window.console) console.error("show_menu:", e); }
+	if (axTheme()) { C.grid = "#2d2f32"; C.text = "#a2a6a9"; }
 	el("nm_enable").checked = gs("enabled", "1") === "1";
 	NM_FIELDS.forEach(function (f) { el(f[0]).value = gs(f[1], f[2]); });
 	liveChart = new Chart("nm_live", 230);
@@ -670,6 +798,7 @@ function initial() {
 <tr><td align="left" valign="top">
 <table width="760px" border="0" cellpadding="5" cellspacing="0" bordercolor="#6b8fa3" class="FormTitle" id="FormTitle">
 <tr><td bgcolor="#4D595D" colspan="3" valign="top">
+<div id="ax" class="ax">
 <div>&nbsp;</div>
 <div class="formfonttitle" data-t="title">Game - Monitor Linea</div>
 <div style="margin:10px 0 10px 5px;" class="splitLine"></div>
@@ -744,7 +873,7 @@ il router registra un <b>evento di lag</b>, ne indica la causa e il dispositivo 
 	</span>
 </div>
 <div class="nm-chart"><canvas id="nm_prof"></canvas></div>
-<div id="nm_prof_sum" style="color:#FFF;margin:4px 0 10px 0"></div>
+<div id="nm_prof_sum" style="color:var(--ink);margin:4px 0 10px 0"></div>
 
 <div class="nm-h"><span data-t="h_set">Impostazioni</span> <span id="nm_dirty" class="nm-note" style="display:none" data-t="dirty">&#9888; Modifiche non applicate</span></div>
 <table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable">
@@ -787,6 +916,8 @@ il router registra un <b>evento di lag</b>, ne indica la causa e il dispositivo 
 </div>
 <div class="nm-note" style="margin-top:8px" data-t="note">Il router fa un ping al secondo verso gateway, Internet e server della partita. Molti server di gioco non
 rispondono al ping: in quel caso la riga "Server partita" resta vuota e conta il ping verso Internet.</div>
+<div class="ax-credit" id="ax_credit"></div>
+</div>
 </td></tr></table>
 </td></tr></table>
 </td>

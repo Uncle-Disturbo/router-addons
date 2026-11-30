@@ -322,6 +322,16 @@ The second command also deletes the Line Monitor history.
 
 ---
 
+## Credits
+
+The look of the three pages (colours, sizes, cards, buttons and fields) comes from
+[Arteria](https://github.com/IfSugar/arteria) by Iva Antonova, a live traffic map for Asuswrt-Merlin,
+so the add-ons and Arteria look like one set. Arteria is under the MIT License, Copyright (c) 2026 Iva Antonova.
+Its copyright and permission notice are in the style block of each page (`geofilter.asp`, `netmon.asp`, `gamemode.asp`),
+and a line at the bottom of each page credits it.
+
+---
+
 ## License and security
 
 - [MIT license](LICENSE)

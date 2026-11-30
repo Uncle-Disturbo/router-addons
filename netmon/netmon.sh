@@ -9,7 +9,7 @@
 #                  status | remount | clear
 # =====================================================================
 
-VERSION="1.3.2"
+VERSION="1.3.3"
 # NM_*: percorsi alternativi, usati solo dai test in locale
 ADDON_DIR="${NM_ADDON:-/jffs/addons/netmon}"
 SCRIPT_PATH="$ADDON_DIR/netmon.sh"
@@ -755,7 +755,14 @@ ui_unlock() {
 mount_ui() {
 	ui_lock
 	menu_tag
-	am_get_webui_page "$PAGE_SRC"
+	# lo slot gia' usato, se contiene ancora questa pagina: am_get_webui_page la riconosce solo
+	# se il contenuto e' identico, e dopo un aggiornamento la vecchia copia restava in un altro slot
+	_old="$(cat "$TMP_DIR/page" 2>/dev/null)"
+	if [ -n "$_old" ] && grep -qF "<title>Monitor Linea</title>" "/www/user/$_old" 2>/dev/null; then
+		am_webui_page="$_old"
+	else
+		am_get_webui_page "$PAGE_SRC"
+	fi
 	if [ "$am_webui_page" = "none" ]; then
 		log "Nessuno slot libero per la pagina web (max 20 addon)"
 		ui_unlock
