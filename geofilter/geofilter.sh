@@ -9,13 +9,9 @@
 # =====================================================================
 
 VERSION="1.6.7"
-# Formato dei file di cache in /tmp/geofilter (geo_cache, ping_cache, lat_cache,
-# hosts, wan_geo, bytes_prev). Va aumentato SOLO quando cambia il formato di uno di
-# questi file: a ogni cambio il daemon li cancella e li ricostruisce (nuove
-# richieste a ip-api). ATTENZIONE: Monitor Linea e Game Mode leggono "hosts" per
-# posizione ($1 ip, $4 dev, $10 lastseen, $11 tipo, $12 porta): se cambiano le
-# colonne di hosts, aggiorna anche update_match() in netmon/netmon.sh e
-# scan_flows() in gamemode/gamemode.sh.
+# Formato dei file di cache qui sotto (geo_cache ... decisions): va aumentato SOLO
+# quando cambia il formato di uno di questi file. A ogni cambio il daemon li
+# cancella e li ricostruisce (nuove richieste a ip-api).
 CACHE_FORMAT=2
 ADDON_DIR="/jffs/addons/geofilter"
 SCRIPT_PATH="$ADDON_DIR/geofilter.sh"
@@ -25,7 +21,12 @@ TMP_DIR="/tmp/geofilter"
 GEO_CACHE="$TMP_DIR/geo_cache"         # ip lat lon cc city
 PING_CACHE="$TMP_DIR/ping_cache"       # ip rtt epoch          (Ping Assist, ICMP)
 LAT_CACHE="$TMP_DIR/lat_cache"         # ip rtt epoch  rtt: "85", "~85" (traceroute) o "-"
-HOSTS_DB="$TMP_DIR/hosts"              # ip state dist dev cc city lat lon rtt lastseen
+# hosts (e decisions, che il daemon copia in hosts), 15 colonne:
+#   ip state dist dev cc city lat lon rtt lastseen kind rport bytes act lrtt
+# Monitor Linea e Game Mode le leggono per posizione ($1 ip, $4 dev, $10 lastseen,
+# $11 kind, $12 rport): se cambiano, aumenta CACHE_FORMAT e aggiorna anche
+# update_match() in netmon/netmon.sh e scan_flows() in gamemode/gamemode.sh.
+HOSTS_DB="$TMP_DIR/hosts"
 ACTIVE="$TMP_DIR/active"
 WAN_GEO="$TMP_DIR/wan_geo"            # lat lon cc city della connessione Internet
 PID_FILE="$TMP_DIR/daemon.pid"
@@ -624,8 +625,9 @@ run_daemon() {
 	echo $$ > "$PID_FILE"
 	# cache con un formato diverso (non una versione qualsiasi): si ricostruisce.
 	# Solo dopo kill_daemons: il daemon vecchio riscriverebbe i file nel formato vecchio
-	if [ "$(cat "$TMP_DIR/cache_ver" 2>/dev/null)" != "$CACHE_FORMAT" ]; then
-		rm -f "$GEO_CACHE" "$PING_CACHE" "$HOSTS_DB" "$WAN_GEO" "$LAT_CACHE" "$TMP_DIR/bytes_prev"
+	_cv=""; read -r _cv 2>/dev/null < "$TMP_DIR/cache_ver"
+	if [ "$_cv" != "$CACHE_FORMAT" ]; then
+		rm -f "$GEO_CACHE" "$PING_CACHE" "$HOSTS_DB" "$TMP_DIR/decisions" "$WAN_GEO" "$LAT_CACHE" "$TMP_DIR/bytes_prev"
 		echo "$CACHE_FORMAT" > "$TMP_DIR/cache_ver"
 	fi
 	touch "$GEO_CACHE" "$PING_CACHE" "$LAT_CACHE" "$HOSTS_DB"
@@ -693,21 +695,22 @@ start_daemon() {
 kill_daemons() {
 	mkdir -p "$TMP_DIR"
 	ps w > "$TMP_DIR/ps.$$" 2>/dev/null
-	awk -v self="$$" '/geofilter\.sh daemon/ && $1 != self { print $1 }' "$TMP_DIR/ps.$$" > "$TMP_DIR/pids.$$"
-	while read -r _p; do kill "$_p" 2>/dev/null; done < "$TMP_DIR/pids.$$"
-	# il daemon esce solo quando finisce il comando in corso: aspetta fino a 5 s,
-	# poi lo chiude a forza (non deve scrivere dopo chi lo ha sostituito)
-	for _i in 1 2 3 4 5 6; do
-		_alive=""
-		while read -r _p; do kill -0 "$_p" 2>/dev/null && _alive=1; done < "$TMP_DIR/pids.$$"
-		[ -z "$_alive" ] && break
-		if [ "$_i" = 6 ]; then
-			while read -r _p; do kill -9 "$_p" 2>/dev/null; done < "$TMP_DIR/pids.$$"
-		else
-			sleep 1
-		fi
+	# qui ps ha gia' finito: nella subshell gira solo awk
+	_pids=$(awk -v self="$$" '/geofilter\.sh daemon/ && $1 != self { print $1 }' "$TMP_DIR/ps.$$")
+	rm -f "$TMP_DIR/ps.$$"
+	[ -z "$_pids" ] && return 0
+	# shellcheck disable=SC2086
+	kill $_pids 2>/dev/null
+	# il daemon esce solo quando finisce il comando in corso (curl ha -m 8): aspetta
+	# fino a 10 s, poi chiude a forza chi resta (non deve scrivere dopo chi lo sostituisce)
+	_w=0
+	while [ -n "$_pids" ] && [ "$_w" -lt 10 ]; do
+		sleep 1; _w=$((_w + 1))
+		_pids=$(for _p in $_pids; do kill -0 "$_p" 2>/dev/null && echo "$_p"; done)
 	done
-	rm -f "$TMP_DIR/ps.$$" "$TMP_DIR/pids.$$"
+	# shellcheck disable=SC2086
+	[ -n "$_pids" ] && kill -9 $_pids 2>/dev/null
+	return 0
 }
 
 stop_daemon() {
