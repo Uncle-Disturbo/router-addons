@@ -21,7 +21,7 @@
 #                    status | remount | on | auto | off
 # =====================================================================
 
-VERSION="1.0.9"
+VERSION="1.0.10"
 # GM_*: percorsi alternativi, usati solo dai test in locale
 ADDON_DIR="${GM_ADDON:-/jffs/addons/gamemode}"
 SCRIPT_PATH="$ADDON_DIR/gamemode.sh"

@@ -9,7 +9,7 @@
 #                  status | remount | clear
 # =====================================================================
 
-VERSION="1.3.3"
+VERSION="1.3.4"
 # NM_*: percorsi alternativi, usati solo dai test in locale
 ADDON_DIR="${NM_ADDON:-/jffs/addons/netmon}"
 SCRIPT_PATH="$ADDON_DIR/netmon.sh"

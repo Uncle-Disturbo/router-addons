@@ -8,7 +8,7 @@
 #                     status | flush
 # =====================================================================
 
-VERSION="1.6.5"
+VERSION="1.6.6"
 ADDON_DIR="/jffs/addons/geofilter"
 SCRIPT_PATH="$ADDON_DIR/geofilter.sh"
 PAGE_SRC="$ADDON_DIR/geofilter.asp"
