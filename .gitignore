@@ -3,6 +3,8 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/LICENSE
+!/SECURITY.md
 !/aggiorna-addon.ps1
 !/geofilter/
 !/netmon/
