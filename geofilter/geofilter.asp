@@ -113,6 +113,7 @@ textarea.gf-list { width: 98%; height: 46px; font-family: monospace; }
 .ax .ax-track { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; margin: 6px 0 5px 0; }
 .ax .ax-track > div { height: 4px; border-radius: 2px; }
 .ax .ax-dn { color: var(--dnt); } .ax .ax-up { color: var(--upt); }
+.ax table.FormTable_table td.ax-dn { color: var(--dnt) !important; } .ax table.FormTable_table td.ax-up { color: var(--upt) !important; }
 .ax .ax-chip { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
 .ax .ax-chip i { display: inline-block; width: 8px; height: 8px; border-radius: 4px; flex: none; }
 /* section titles: Arteria's eyebrow */
@@ -136,7 +137,7 @@ textarea.gf-list { width: 98%; height: 46px; font-family: monospace; }
 .ax .gm-scroll thead th { background: var(--tile) !important; }
 .ax .gm-modes label, .ax .gm-prof, .ax .gf-devices label { color: var(--ink); }
 /* the firmware paints every span in a FormTable cell yellow on grey (form_style.css): not here */
-.ax table.FormTable td span, .ax table.FormTable_table td span { background-color: transparent !important; }
+.ax table.FormTable td span, .ax table.FormTable_table td span:not(.gm-meter):not(.nm-meter):not(.gm-meter > span) { background-color: transparent !important; }
 .ax table.FormTable td span:not([class]), .ax table.FormTable_table td span:not([class]), .ax table.FormTable_table td .ax-chip { color: inherit; }
 .ax .gm-modes label small, .ax .gm-prof small { color: var(--muted); }
 /* fields and buttons: Arteria's controls */
