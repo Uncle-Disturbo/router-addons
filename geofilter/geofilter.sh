@@ -8,7 +8,7 @@
 #                     status | flush
 # =====================================================================
 
-VERSION="1.6.3"
+VERSION="1.6.4"
 ADDON_DIR="/jffs/addons/geofilter"
 SCRIPT_PATH="$ADDON_DIR/geofilter.sh"
 PAGE_SRC="$ADDON_DIR/geofilter.asp"
@@ -716,6 +716,11 @@ remount_menutree() {
 # Le pagine utente (/www/user/userN.asp) e /tmp/menuTree.js sono condivisi
 # fra gli addon e all avvio partono insieme: un lock evita che due addon
 # prendano lo stesso slot o si cancellino a vicenda la voce di menu.
+# Due lock: la cartella /tmp/addons_webui.lock (fra i nostri addon) e il
+# flock su /tmp/addonwebui.lock, lo standard della Addons API di Merlin
+# usato da Arteria e dagli altri addon di terzi. Il file si apre in append
+# (mai troncato) sul descrittore 9. BusyBox flock non ha -w: si riprova
+# con -n per al massimo 30 s, poi si va avanti comunque come prima.
 ui_lock() {
 	_uil=0
 	while ! mkdir /tmp/addons_webui.lock 2>/dev/null; do
@@ -723,8 +728,22 @@ ui_lock() {
 		[ $_uil -ge 30 ] && break
 		sleep 1
 	done
+	_uil=0
+	# un exec fallito chiuderebbe la shell: niente lock se non e un file
+	if [ ! -d /tmp/addonwebui.lock ] && [ ! -L /tmp/addonwebui.lock ]; then
+		exec 9>>/tmp/addonwebui.lock
+		while ! flock -n -x 9 2>/dev/null; do
+			_uil=$((_uil + 1))
+			[ $_uil -ge 30 ] && break
+			sleep 1
+		done
+	fi
 }
-ui_unlock() { rmdir /tmp/addons_webui.lock 2>/dev/null; }
+ui_unlock() {
+	flock -u 9 2>/dev/null
+	exec 9>&-
+	rmdir /tmp/addons_webui.lock 2>/dev/null
+}
 mount_ui() {
 	ui_lock
 	am_get_webui_page "$PAGE_SRC"
