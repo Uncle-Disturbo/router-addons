@@ -8,7 +8,15 @@
 #                     status | flush
 # =====================================================================
 
-VERSION="1.6.6"
+VERSION="1.6.7"
+# Formato dei file di cache in /tmp/geofilter (geo_cache, ping_cache, lat_cache,
+# hosts, wan_geo, bytes_prev). Va aumentato SOLO quando cambia il formato di uno di
+# questi file: a ogni cambio il daemon li cancella e li ricostruisce (nuove
+# richieste a ip-api). ATTENZIONE: Monitor Linea e Game Mode leggono "hosts" per
+# posizione ($1 ip, $4 dev, $10 lastseen, $11 tipo, $12 porta): se cambiano le
+# colonne di hosts, aggiorna anche update_match() in netmon/netmon.sh e
+# scan_flows() in gamemode/gamemode.sh.
+CACHE_FORMAT=2
 ADDON_DIR="/jffs/addons/geofilter"
 SCRIPT_PATH="$ADDON_DIR/geofilter.sh"
 PAGE_SRC="$ADDON_DIR/geofilter.asp"
@@ -610,17 +618,18 @@ write_status() {
 
 run_daemon() {
 	mkdir -p "$TMP_DIR" "$WEB_DIR"
-	# nuova versione: la cache potrebbe avere un formato diverso, si ricostruisce
-	if [ "$(cat "$TMP_DIR/cache_ver" 2>/dev/null)" != "$VERSION" ]; then
-		rm -f "$GEO_CACHE" "$HOSTS_DB" "$WAN_GEO" "$LAT_CACHE" "$TMP_DIR/bytes_prev"
-		echo "$VERSION" > "$TMP_DIR/cache_ver"
-	fi
-	touch "$GEO_CACHE" "$PING_CACHE" "$LAT_CACHE" "$HOSTS_DB"
-	rmdir "$TMP_DIR/probe.lock" 2>/dev/null   # misura interrotta da un daemon precedente
 	# un solo daemon: un secondo daemon con la configurazione vecchia continuerebbe
 	# a bloccare anche dopo aver disattivato il filtro
 	kill_daemons
 	echo $$ > "$PID_FILE"
+	# cache con un formato diverso (non una versione qualsiasi): si ricostruisce.
+	# Solo dopo kill_daemons: il daemon vecchio riscriverebbe i file nel formato vecchio
+	if [ "$(cat "$TMP_DIR/cache_ver" 2>/dev/null)" != "$CACHE_FORMAT" ]; then
+		rm -f "$GEO_CACHE" "$PING_CACHE" "$HOSTS_DB" "$WAN_GEO" "$LAT_CACHE" "$TMP_DIR/bytes_prev"
+		echo "$CACHE_FORMAT" > "$TMP_DIR/cache_ver"
+	fi
+	touch "$GEO_CACHE" "$PING_CACHE" "$LAT_CACHE" "$HOSTS_DB"
+	rmdir "$TMP_DIR/probe.lock" 2>/dev/null   # misura interrotta da un daemon precedente
 	# alla chiusura toglie il file PID solo se e' ancora il suo (non quello di un
 	# daemon nuovo, avviato mentre questo finiva il suo "sleep")
 	trap '[ "$(cat "$PID_FILE" 2>/dev/null)" = "$$" ] && rm -f "$PID_FILE"; exit 0' TERM INT
@@ -686,6 +695,18 @@ kill_daemons() {
 	ps w > "$TMP_DIR/ps.$$" 2>/dev/null
 	awk -v self="$$" '/geofilter\.sh daemon/ && $1 != self { print $1 }' "$TMP_DIR/ps.$$" > "$TMP_DIR/pids.$$"
 	while read -r _p; do kill "$_p" 2>/dev/null; done < "$TMP_DIR/pids.$$"
+	# il daemon esce solo quando finisce il comando in corso: aspetta fino a 5 s,
+	# poi lo chiude a forza (non deve scrivere dopo chi lo ha sostituito)
+	for _i in 1 2 3 4 5 6; do
+		_alive=""
+		while read -r _p; do kill -0 "$_p" 2>/dev/null && _alive=1; done < "$TMP_DIR/pids.$$"
+		[ -z "$_alive" ] && break
+		if [ "$_i" = 6 ]; then
+			while read -r _p; do kill -9 "$_p" 2>/dev/null; done < "$TMP_DIR/pids.$$"
+		else
+			sleep 1
+		fi
+	done
 	rm -f "$TMP_DIR/ps.$$" "$TMP_DIR/pids.$$"
 }
 
