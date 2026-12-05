@@ -6,10 +6,10 @@
 #  il dispositivo che li provoca, storico partite e storico orario.
 #
 #  Uso:  netmon.sh install | uninstall | start | stop | restart
-#                  status | remount | clear
+#                  status | check | remount | clear
 # =====================================================================
 
-VERSION="1.4.1"
+VERSION="1.4.2"
 # NM_*: percorsi alternativi, usati solo dai test in locale
 ADDON_DIR="${NM_ADDON:-/jffs/addons/netmon}"
 SCRIPT_PATH="$ADDON_DIR/netmon.sh"
@@ -106,6 +106,16 @@ is_ip() {
 	set -- $1
 	IFS="$_ifs"
 	[ "$1" -le 255 ] && [ "$2" -le 255 ] && [ "$3" -le 255 ] && [ "$4" -le 255 ]
+}
+
+# Programma nel PATH o nelle cartelle di sistema (command -v sul router non e' affidabile)
+find_bin() {
+	_o="$IFS"; IFS=:
+	for _b in $PATH:/bin:/sbin:/usr/bin:/usr/sbin; do
+		[ -n "$_b" ] && [ -x "$_b/$1" ] && [ ! -d "$_b/$1" ] && { IFS="$_o"; echo "$_b/$1"; return 0; }
+	done
+	IFS="$_o"
+	return 1
 }
 
 is_int() {
@@ -846,11 +856,11 @@ cycle() {
 	if [ $((TICK % 300)) -eq 0 ]; then
 		trim_file "$SAMPLES" "$KEEP_SAMPLES"
 		# citta' e salti: si ricercano dopo un giorno (il percorso puo' cambiare);
-		# una ricerca del salto senza esito ("-") o interrotta (file vuoto) dopo 10 minuti
+		# una ricerca senza esito (salto "-", file vuoto) dopo 10 minuti
 		for _f in "$TMP_DIR"/city.* "$TMP_DIR"/hop.*; do
 			[ -f "$_f" ] || continue
 			_x=""; [ -s "$_f" ] && read -r _x < "$_f"
-			case "$_f:$_x" in */hop.*:|*/hop.*:-) expire "$_f" 600 ;; *) expire "$_f" 86400 ;; esac
+			case "$_f:$_x" in */hop.*:|*/hop.*:-|*/city.*:) expire "$_f" 600 ;; *) expire "$_f" 86400 ;; esac
 		done
 	fi
 }
@@ -966,12 +976,14 @@ remount_menutree() {
 # (mai troncato) sul descrittore 9. BusyBox flock non ha -w: si riprova
 # con -n per al massimo 30 s, poi si va avanti comunque come prima.
 ui_lock() {
-	_uil=0
+	_uil=0; UI_LOCKED=0
 	while ! mkdir /tmp/addons_webui.lock 2>/dev/null; do
 		_uil=$((_uil + 1))
 		[ $_uil -ge 30 ] && break
 		sleep 1
 	done
+	# dopo 30 s si va avanti senza: il lock resta di chi lo ha preso
+	[ $_uil -lt 30 ] && UI_LOCKED=1
 	_uil=0
 	# un exec fallito chiuderebbe la shell: niente lock se non e un file
 	if [ ! -d /tmp/addonwebui.lock ] && [ ! -L /tmp/addonwebui.lock ]; then
@@ -986,7 +998,8 @@ ui_lock() {
 ui_unlock() {
 	flock -u 9 2>/dev/null
 	exec 9>&-
-	rmdir /tmp/addons_webui.lock 2>/dev/null
+	[ "$UI_LOCKED" = 1 ] && rmdir /tmp/addons_webui.lock 2>/dev/null
+	UI_LOCKED=0
 }
 mount_ui() {
 	ui_lock
@@ -1129,6 +1142,121 @@ do_status() {
 	[ -s "$SAMPLES" ] && echo "  Ultimo campione (t gw inet partita rx tx): $(tail -n 1 "$SAMPLES")"
 }
 
+# ---------------------------------------------------------------------
+#  check: dice se questo router ha cio' che serve all'addon, anche prima
+#  di installarlo (sh <addon>.sh check). Non cambia le impostazioni.
+#  Questo blocco (ck_*) e' identico in geofilter.sh, netmon.sh e
+#  gamemode.sh: se lo cambi, cambialo in tutti e tre.
+# ---------------------------------------------------------------------
+CK_ISSUES="https://github.com/Uncle-Disturbo/router-geofilter/issues"
+
+# Testo in italiano ($1) o in inglese ($2), come le pagine
+ck_t() { if [ "$CK_EN" = 1 ]; then echo "$2"; else echo "$1"; fi; }
+
+# Una riga del risultato: $1 OK|WARN|FAIL|INFO, $2 voce, $3 italiano, $4 inglese
+ck() {
+	case "$1" in
+		OK)   _s="ok" ;;
+		WARN) _s="!!"; CK_WARN=$((CK_WARN + 1)) ;;
+		FAIL) _s="NO"; CK_FAIL=$((CK_FAIL + 1)) ;;
+		*)    _s="--" ;;
+	esac
+	printf '  %s  %-13s %s\n' "$_s" "$2" "$(ck_t "$3" "${4:-$3}")"
+}
+
+# Programma che deve esserci ($3 = FAIL) o che serve a una sola funzione ($3 = WARN)
+ck_bin() {   # $1 nome, $2 voce, $3 FAIL|WARN, $4 italiano, $5 inglese (cosa manca senza)
+	if _p="$(find_bin "$1")"; then ck OK "$2" "$_p"; else ck "$3" "$2" "$1 non trovato: $4" "$1 not found: $5"; fi
+}
+
+# Estensione di iptables (match -m o target -j): $1 m|j, $2 nome
+ck_ipt() {
+	if iptables -"$1" "$2" --help >/dev/null 2>&1; then ck OK "iptables" "-$1 $2"
+	else ck FAIL "iptables" "-$1 $2 non disponibile" "-$1 $2 not available"; fi
+}
+
+ck_common() {
+	CK_WARN=0; CK_FAIL=0
+	CK_EN=1; case "$(nvram get preferred_lang 2>/dev/null)" in IT|it) CK_EN=0 ;; esac
+	_m="$(nvram get odmpid 2>/dev/null)"; [ -n "$_m" ] || _m="$(nvram get productid 2>/dev/null)"
+	CK_MODEL="$_m"
+	_b="$(nvram get buildno 2>/dev/null)"; _x="$(nvram get extendno 2>/dev/null)"
+	# 3006: firmver 3.0.0.6 e buildno 102.x = 3006.102.x; prima: buildno 388.x, 386.x
+	[ "$(nvram get firmver 2>/dev/null)" = "3.0.0.6" ] && _b="3006.$_b"
+	ck INFO "Model" "${_m:-?}"
+	ck INFO "Firmware" "${_b:-?}${_x:+_$_x}"
+	ck INFO "Kernel" "$(uname -r 2>/dev/null) $(uname -m 2>/dev/null)"
+
+	if [ -f /usr/sbin/helper.sh ] && type am_get_webui_page >/dev/null 2>&1; then
+		ck OK "Merlin API" "addon API presente (helper.sh)" "addon API present (helper.sh)"
+	else
+		ck FAIL "Merlin API" "manca: serve Asuswrt-Merlin 384.15 o successivo (il firmware ASUS originale non va)" \
+			"missing: needs Asuswrt-Merlin 384.15 or later (stock ASUS firmware will not work)"
+	fi
+	case "$_b" in
+		3006.*) ck OK "Version" "famiglia 3006, quella provata" "3006 family, the tested one" ;;
+		388.*|386.*) ck WARN "Version" "$_b: dovrebbe funzionare, ma non e' stato provato" "$_b: should work, but it has not been tested" ;;
+		*) ck WARN "Version" "${_b:-?}: non provato" "${_b:-?}: not tested" ;;
+	esac
+
+	if [ -d /jffs ] && [ -w /jffs ]; then
+		if [ "$(nvram get jffs2_scripts 2>/dev/null)" = "1" ]; then ck OK "JFFS" "/jffs scrivibile, script personalizzati attivi" "/jffs writable, custom scripts enabled"
+		else ck WARN "JFFS" "script personalizzati spenti: install li accende" "custom scripts disabled: install turns them on"; fi
+	else
+		ck FAIL "JFFS" "/jffs mancante o non scrivibile" "/jffs missing or not writable"
+	fi
+	if [ -r /proc/net/nf_conntrack ]; then ck OK "conntrack" "/proc/net/nf_conntrack"
+	else ck FAIL "conntrack" "/proc/net/nf_conntrack non leggibile" "/proc/net/nf_conntrack not readable"; fi
+	ck_bin awk "awk" FAIL "gli script non funzionano" "the scripts will not run"
+
+	_p="$(nvram get wan0_proto 2>/dev/null)"
+	case "$_p" in pppoe|pptp|l2tp) _w="$(nvram get wan0_pppoe_ifname 2>/dev/null)" ;; *) _w="$(nvram get wan0_ifname 2>/dev/null)" ;; esac
+	if [ -n "$_w" ] && [ -d "/sys/class/net/$_w" ]; then ck OK "WAN" "$_w (${_p:-?})"
+	else ck WARN "WAN" "interfaccia di wan0 non trovata (${_w:-vuota}, ${_p:-?})" "wan0 interface not found (${_w:-empty}, ${_p:-?})"; fi
+	set -- $(nvram get wans_dualwan 2>/dev/null)
+	if [ -n "$2" ] && [ "$2" != "none" ]; then
+		ck WARN "Dual WAN" "attiva ($1 + $2): gli addon usano solo la prima WAN (wan0)" "enabled ($1 + $2): the add-ons use the first WAN only (wan0)"
+	fi
+}
+
+# Avviso IPv6 attivo: $1 italiano, $2 inglese (cosa non funziona su IPv6)
+ck_v6() {
+	case "$(nvram get ipv6_service 2>/dev/null)" in ''|disabled) ;; *) ck WARN "IPv6" "$1" "$2" ;; esac
+}
+
+ck_end() {
+	echo
+	if [ "$CK_FAIL" -gt 0 ]; then
+		ck_t "Risultato: NON compatibile (problemi bloccanti: $CK_FAIL, avvisi: $CK_WARN)" "Result: NOT compatible (blocking problems: $CK_FAIL, warnings: $CK_WARN)"
+	elif [ "$CK_WARN" -gt 0 ]; then
+		ck_t "Risultato: compatibile, avvisi: $CK_WARN (righe con !!)" "Result: compatible, warnings: $CK_WARN (lines marked !!)"
+	else
+		ck_t "Risultato: compatibile" "Result: compatible"
+	fi
+	# il router provato, senza problemi: niente invito ad aprire una issue
+	case "$CK_FAIL$CK_WARN:$CK_MODEL" in
+		00:GT-AX11000_[Pp][Rr][Oo]) ;;
+		*) ck_t "Router diverso dal GT-AX11000 Pro o qualcosa non va? Incolla questo risultato in una issue: $CK_ISSUES" \
+			"Router other than the GT-AX11000 Pro, or something wrong? Paste this output in an issue: $CK_ISSUES" ;;
+	esac
+	[ "$CK_FAIL" -eq 0 ]
+}
+
+do_check() {
+	echo "Monitor Linea $VERSION check"
+	ck_common
+	ck_bin ping "ping" FAIL "niente misure" "no measurements"
+	if ping -c 1 -W 1 127.0.0.1 2>/dev/null | grep -q "time="; then ck OK "ping -W" "ok"
+	else ck FAIL "ping -W" "ping -c 1 -W 1 non da' il tempo di risposta" "ping -c 1 -W 1 gives no round-trip time"; fi
+	ck_bin traceroute "traceroute" WARN "niente gateway del provider, ping al salto e tracciato" "no ISP gateway, hop ping or traceroute"
+	ck_bin curl "curl" WARN "niente citta' dei server" "no server cities"
+	load_config
+	if [ -r "$WAN_STATS/rx_bytes" ]; then ck OK "WAN bytes" "$WAN_IF"
+	else ck WARN "WAN bytes" "contatori di $WAN_IF non leggibili: niente grafico della banda" "$WAN_IF counters not readable: no bandwidth chart"; fi
+	ck_v6 "attivo: le partite su IPv6 non vengono riconosciute" "enabled: matches over IPv6 are not detected"
+	ck_end
+}
+
 # per i test: caricare le funzioni senza eseguire nulla
 [ -n "$NM_SOURCE" ] && return 0
 
@@ -1143,6 +1271,7 @@ case "$1" in
 	clear)      do_clear ;;
 	daemon)     run_daemon ;;
 	status)     do_status ;;
+	check)      do_check ;;
 	service_event)
 		case "$3" in
 			netmon)      touch "$RELOAD_FLAG"; start_daemon ;;
@@ -1151,7 +1280,7 @@ case "$1" in
 		esac
 		;;
 	*)
-		echo "Uso: $0 {install|uninstall|start|stop|restart|status|clear|remount}"
+		echo "Uso: $0 {install|uninstall|start|stop|restart|status|check|clear|remount}"
 		exit 1
 		;;
 esac

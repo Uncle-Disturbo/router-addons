@@ -1,6 +1,6 @@
 # Router add-ons for ASUS GT-AX11000 Pro (Asuswrt-Merlin)
 
-Three NetDuma-style gaming add-ons for ASUS routers running **Asuswrt-Merlin 3006.102.x**.
+Three NetDuma-style gaming add-ons for ASUS routers running **Asuswrt-Merlin** (tested on 3006.102.x, see [Compatibility](#compatibility)).
 Each add-on gets its own page in the router's web interface, under the **Game** menu.
 
 | Add-on | What it does |
@@ -164,11 +164,34 @@ To remove everything, see [Uninstalling](#uninstalling).
 
 ---
 
+## Compatibility
+
+The add-ons have been tested on **one router only**: the ASUS GT-AX11000 Pro with Asuswrt-Merlin 3006.102.9. They are plain shell scripts with no compiled programs, and they read the network interfaces from the router settings, so they should also run on other ASUS routers with Asuswrt-Merlin. How well depends on the add-on:
+
+| | Line Monitor | Geo-Filter | Game Mode |
+|---|---|---|---|
+| Asuswrt-Merlin 3006 (tested) | ✅ | ✅ | ✅ |
+| Asuswrt-Merlin 388 / 386 on Broadcom HND routers (most RT-AX and GT-AX models) | should work | should work | should work |
+| Older routers without HND (RT-AC68U, RT-AC88U, RT-AC5300…) | should work | probably works | ⚠️ cannot turn off hardware acceleration (CTF): turn off **NAT Acceleration** yourself |
+| Stock ASUS firmware, Asuswrt-Merlin before 384.15, non-ASUS routers | ❌ | ❌ | ❌ |
+
+Not supported on any router:
+
+- **IPv6**: only IPv4 connections are seen. Geo-Filter does not block IPv6 servers, and Game Mode leaves IPv6 traffic in the Normal class.
+- **Dual WAN**: only the first WAN (`wan0`) is used.
+- **Game Mode with the router's QoS** (Adaptive or Traditional QoS, and add-ons built on it such as FlexQoS): QoS must be off.
+
+**Check your router before installing.** Every add-on has a `check` command that changes no settings and lists what it finds: model, firmware, kernel, the programs and kernel features it needs, hardware acceleration, QoS, IPv6 and dual WAN. Lines marked `NO` block the add-on, lines marked `!!` limit it. To run it, see [Step 5](#step-5-copy-the-add-ons-to-the-router).
+
+If you try the add-ons on a router other than the GT-AX11000 Pro, please paste the `check` output, and whether the add-ons worked, in an [issue](https://github.com/Uncle-Disturbo/router-geofilter/issues). This is how the table above gets filled with real results.
+
+---
+
 ## Installation (Windows Terminal, step by step)
 
 You need:
 
-- an ASUS router with **Asuswrt-Merlin 3006.102.x** (tested on the GT-AX11000 Pro);
+- an ASUS router with **Asuswrt-Merlin** (tested on the GT-AX11000 Pro with 3006.102.9, see [Compatibility](#compatibility));
 - a Windows 10 or 11 PC on the same network. Windows already includes the `ssh` and `scp` commands.
 
 In the commands below, the router is `192.168.50.1` and the user name is `User`. Replace them with your router's address and the user name you use to log in to its web page. The user name is case-sensitive.
@@ -256,6 +279,14 @@ ssh $router "cd /tmp && mv -f geofilter.sh geofilter.asp /jffs/addons/geofilter/
 
 > `-O` makes `scp` use the classic copy protocol, which the router's SSH server (Dropbear) needs.
 
+Check that your router has what the add-ons need (it changes no settings):
+
+```powershell
+ssh $router "sh /jffs/addons/geofilter/geofilter.sh check; sh /jffs/addons/netmon/netmon.sh check; sh /jffs/addons/gamemode/gamemode.sh check"
+```
+
+Each add-on ends with **Result: compatible**, **compatible, warnings** (lines marked `!!`: something will not work, for example IPv6 traffic) or **NOT compatible** (lines marked `NO`: do not install that add-on). See [Compatibility](#compatibility).
+
 ### Step 6: Install
 
 Install them in this order, because each add-on reads data from the one before:
@@ -311,6 +342,7 @@ The second command also deletes the Line Monitor history.
 | Command | Effect |
 |---|---|
 | `ssh $router "sh /jffs/addons/geofilter/geofilter.sh status"` | Geo-Filter status (same for `netmon` and `gamemode`) |
+| `... check` | Check that the router has what the add-on needs (changes no settings) |
 | `... restart` | Restart the add-on |
 | `... stop` / `... start` | Stop or start it |
 | `... remount` | Reload the web page after copying a new version |
@@ -320,7 +352,7 @@ The second command also deletes the Line Monitor history.
 
 ## Limits
 
-- IPv4 only.
+- IPv4 only, and only the first WAN with dual WAN (see [Compatibility](#compatibility)).
 - IP geolocation is not perfect: cloud servers (Azure, AWS) are sometimes placed at the company's headquarters instead of the data center.
 - Geo-Filter and Line Monitor send the IP addresses of game servers and players to ip-api.com to find their location.
 

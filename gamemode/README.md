@@ -1,7 +1,7 @@
 # Game Mode (Asuswrt-Merlin)
 
 Gives game traffic priority over the other connections, like NetDuma's *Traffic Prioritisation*.
-For the GT-AX11000 Pro with Asuswrt-Merlin 3006.102.x.
+Tested on the GT-AX11000 Pro with Asuswrt-Merlin 3006.102.x. On other routers run `gamemode.sh check` first: see [Compatibility](../README.md#compatibility).
 
 ![Game Mode](../docs/screenshots/gamemode-top.png)
 
@@ -48,6 +48,7 @@ The **Game Mode** page appears next to Geo-Filter (Game menu). Reload the browse
 
 ```sh
 sh /jffs/addons/gamemode/gamemode.sh status      # status, queues, matches in progress, upload statistics
+sh /jffs/addons/gamemode/gamemode.sh check       # checks that the router has what Game Mode needs (changes no settings)
 sh /jffs/addons/gamemode/gamemode.sh on          # "always on" mode
 sh /jffs/addons/gamemode/gamemode.sh auto        # automatic mode
 sh /jffs/addons/gamemode/gamemode.sh off         # off

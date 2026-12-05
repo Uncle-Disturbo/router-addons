@@ -1,6 +1,6 @@
 # Line Monitor for Asuswrt-Merlin
 
-Connection quality monitor for the GT-AX11000 Pro (Asuswrt-Merlin 3006.102.x).
+Connection quality monitor, tested on the GT-AX11000 Pro (Asuswrt-Merlin 3006.102.x). On other routers run `netmon.sh check` first: see [Compatibility](../README.md#compatibility).
 It tells you **when** ping rises, **by how much**, **why** and **who** in the house is causing it.
 
 ![Line Monitor](../docs/screenshots/netmon-top.png)
@@ -78,6 +78,7 @@ if you know it, the **line speed**, then click **Apply**.
 | Command | Effect |
 |---|---|
 | `sh /jffs/addons/netmon/netmon.sh status` | Shows the status and the last sample |
+| `... check` | Checks that the router has what Line Monitor needs (changes no settings) |
 | `... restart` | Restarts the monitor |
 | `... stop` / `start` | Stops or starts the monitor |
 | `... clear` | Deletes the history (events, matches, hourly profile) |

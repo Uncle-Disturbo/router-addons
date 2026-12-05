@@ -18,10 +18,10 @@
 #    1:40 Bassa    prio 3  (dispositivi a bassa priorita', con un tetto)
 #
 #  Uso:  gamemode.sh install | uninstall | start | stop | restart
-#                    status | remount | on | auto | off
+#                    status | check | remount | on | auto | off
 # =====================================================================
 
-VERSION="1.0.11"
+VERSION="1.0.12"
 # GM_*: percorsi alternativi, usati solo dai test in locale
 ADDON_DIR="${GM_ADDON:-/jffs/addons/gamemode}"
 SCRIPT_PATH="$ADDON_DIR/gamemode.sh"
@@ -74,7 +74,7 @@ is_ip() {
 	case "$1" in ''|*[!0-9.]*|.*|*.|*..*) return 1 ;; esac
 	_o="$IFS"; IFS=.; set -- $1; IFS="$_o"
 	[ $# -eq 4 ] || return 1
-	for _x; do [ "${#_x}" -le 3 ] || return 1; done
+	for _x; do [ "${#_x}" -le 3 ] && [ "$_x" -le 255 ] || return 1; done
 	return 0
 }
 # Percorso di un programma (nelle cartelle del PATH e in quelle di sistema).
@@ -130,7 +130,10 @@ port_rules() {
 	_r=""
 	for _p in $(echo "$CFG_PROFILES" | tr ',' ' '); do _r="$_r $(profile_ports "$_p")"; done
 	for _p in $(echo "$CFG_PORTS" | tr ',' ' '); do
-		case "$_p" in [lr]:*) echo "${_p#?:}" | grep -qE '^[0-9]{1,5}(-[0-9]{1,5})?$' && _r="$_r $_p" ;; esac
+		case "$_p" in [lr]:*) ;; *) continue ;; esac
+		_v="${_p#?:}"; _a="${_v%-*}"; _b="${_v#*-}"
+		echo "$_v" | grep -qE '^[0-9]{1,5}(-[0-9]{1,5})?$' &&
+			[ "$_a" -ge 1 ] && [ "$_b" -le 65535 ] && [ "$_a" -le "$_b" ] && _r="$_r $_p"
 	done
 	echo "$_r" | tr ' ' '\n' | awk 'NF && !s[$0]++ { printf "%s%s", (n++ ? " " : ""), $0 }'
 }
@@ -616,7 +619,19 @@ write_status() {
 # ---------------------------------------------------------------------
 # L'ora si calcola dall'uptime (nessun processo a ogni giro): CLK_OFF e'
 # l'ora del boot, ricalcolata ogni 30 s per seguire le correzioni dell'NTP.
-clock_sync() { read -r _u _ < "$UPTIME"; CLK_OFF=$(( $(date +%s) - ${_u%.*} )); }
+clock_sync() {
+	read -r _u _ < "$UPTIME"
+	_off=$(( $(date +%s) - ${_u%.*} ))
+	# l'orologio e' saltato (NTP): gli orari gia' salvati si spostano con lui,
+	# altrimenti NOW - LAST_GAME diventa negativo e il Game Mode resta acceso
+	if [ -n "$CLK_OFF" ] && [ "$_off" -ne "$CLK_OFF" ]; then
+		_j=$((_off - CLK_OFF))
+		[ "${LAST_GAME:-0}" -gt 0 ] && LAST_GAME=$((LAST_GAME + _j))
+		[ "${LAST_TRY:-0}" -gt 0 ] && LAST_TRY=$((LAST_TRY + _j))
+		[ "${ACT_SINCE:-0}" -gt 0 ] && ACT_SINCE=$((ACT_SINCE + _j))
+	fi
+	CLK_OFF="$_off"
+}
 tick_now() { read -r _u _ < "$UPTIME"; NOW=$((CLK_OFF + ${_u%.*})); }
 
 # Nuove impostazioni: si riparte da spenti, il ciclo riattiva subito se serve
@@ -667,7 +682,7 @@ run_daemon() {
 	mkdir -p "$TMP_DIR" "$WEB_DIR"
 	: > "$FLOWS"; : > "$TMP_DIR/seen"; : > "$TMP_DIR/ct_prev"; : > "$TMP_DIR/first"
 	echo $$ > "$PID_FILE"
-	trap 'deactivate; [ "$(cat "$PID_FILE" 2>/dev/null)" = "$$" ] && rm -f "$PID_FILE"; exit 0' TERM INT
+	trap 'deactivate; fw_remove; [ "$(cat "$PID_FILE" 2>/dev/null)" = "$$" ] && rm -f "$PID_FILE"; exit 0' TERM INT
 	[ -w /proc/sys/net/netfilter/nf_conntrack_acct ] && echo 1 > /proc/sys/net/netfilter/nf_conntrack_acct
 	clock_sync; tick_now
 	ACTIVE=0; ACT_SINCE=0; ACT_WHY=""; LAST_GAME=0; LAST_TRY=0; TICK=0; CT_PREV_UP=0
@@ -706,7 +721,7 @@ start_daemon() {
 	rmdir "$TMP_DIR/start.lock"
 }
 
-# Il daemon all'uscita toglie le code e riaccende l'accelerazione hardware
+# Il daemon all'uscita toglie code e regole e riaccende l'accelerazione hardware
 stop_daemon() {
 	daemon_running || return 0
 	_pid="$(cat "$PID_FILE")"
@@ -715,7 +730,7 @@ stop_daemon() {
 	while kill -0 "$_pid" 2>/dev/null && [ "$_w" -lt 10 ]; do sleep 1; _w=$((_w + 1)); done
 	if kill -0 "$_pid" 2>/dev/null; then
 		kill -9 "$_pid" 2>/dev/null
-		load_config; shape_off
+		load_config; shape_off; fw_remove
 	fi
 	rm -f "$PID_FILE"
 }
@@ -746,12 +761,14 @@ remount_menutree() {
 # (mai troncato) sul descrittore 9. BusyBox flock non ha -w: si riprova
 # con -n per al massimo 30 s, poi si va avanti comunque come prima.
 ui_lock() {
-	_uil=0
+	_uil=0; UI_LOCKED=0
 	while ! mkdir /tmp/addons_webui.lock 2>/dev/null; do
 		_uil=$((_uil + 1))
 		[ $_uil -ge 30 ] && break
 		sleep 1
 	done
+	# dopo 30 s si va avanti senza: il lock resta di chi lo ha preso
+	[ $_uil -lt 30 ] && UI_LOCKED=1
 	_uil=0
 	# un exec fallito chiuderebbe la shell: niente lock se non e un file
 	if [ ! -d /tmp/addonwebui.lock ] && [ ! -L /tmp/addonwebui.lock ]; then
@@ -766,7 +783,8 @@ ui_lock() {
 ui_unlock() {
 	flock -u 9 2>/dev/null
 	exec 9>&-
-	rmdir /tmp/addons_webui.lock 2>/dev/null
+	[ "$UI_LOCKED" = 1 ] && rmdir /tmp/addons_webui.lock 2>/dev/null
+	UI_LOCKED=0
 }
 mount_ui() {
 	ui_lock
@@ -910,6 +928,163 @@ set_mode() {
 	echo "Game Mode: modo $1"
 }
 
+# ---------------------------------------------------------------------
+#  check: dice se questo router ha cio' che serve all'addon, anche prima
+#  di installarlo (sh <addon>.sh check). Non cambia le impostazioni.
+#  Questo blocco (ck_*) e' identico in geofilter.sh, netmon.sh e
+#  gamemode.sh: se lo cambi, cambialo in tutti e tre.
+# ---------------------------------------------------------------------
+CK_ISSUES="https://github.com/Uncle-Disturbo/router-geofilter/issues"
+
+# Testo in italiano ($1) o in inglese ($2), come le pagine
+ck_t() { if [ "$CK_EN" = 1 ]; then echo "$2"; else echo "$1"; fi; }
+
+# Una riga del risultato: $1 OK|WARN|FAIL|INFO, $2 voce, $3 italiano, $4 inglese
+ck() {
+	case "$1" in
+		OK)   _s="ok" ;;
+		WARN) _s="!!"; CK_WARN=$((CK_WARN + 1)) ;;
+		FAIL) _s="NO"; CK_FAIL=$((CK_FAIL + 1)) ;;
+		*)    _s="--" ;;
+	esac
+	printf '  %s  %-13s %s\n' "$_s" "$2" "$(ck_t "$3" "${4:-$3}")"
+}
+
+# Programma che deve esserci ($3 = FAIL) o che serve a una sola funzione ($3 = WARN)
+ck_bin() {   # $1 nome, $2 voce, $3 FAIL|WARN, $4 italiano, $5 inglese (cosa manca senza)
+	if _p="$(find_bin "$1")"; then ck OK "$2" "$_p"; else ck "$3" "$2" "$1 non trovato: $4" "$1 not found: $5"; fi
+}
+
+# Estensione di iptables (match -m o target -j): $1 m|j, $2 nome
+ck_ipt() {
+	if iptables -"$1" "$2" --help >/dev/null 2>&1; then ck OK "iptables" "-$1 $2"
+	else ck FAIL "iptables" "-$1 $2 non disponibile" "-$1 $2 not available"; fi
+}
+
+ck_common() {
+	CK_WARN=0; CK_FAIL=0
+	CK_EN=1; case "$(nvram get preferred_lang 2>/dev/null)" in IT|it) CK_EN=0 ;; esac
+	_m="$(nvram get odmpid 2>/dev/null)"; [ -n "$_m" ] || _m="$(nvram get productid 2>/dev/null)"
+	CK_MODEL="$_m"
+	_b="$(nvram get buildno 2>/dev/null)"; _x="$(nvram get extendno 2>/dev/null)"
+	# 3006: firmver 3.0.0.6 e buildno 102.x = 3006.102.x; prima: buildno 388.x, 386.x
+	[ "$(nvram get firmver 2>/dev/null)" = "3.0.0.6" ] && _b="3006.$_b"
+	ck INFO "Model" "${_m:-?}"
+	ck INFO "Firmware" "${_b:-?}${_x:+_$_x}"
+	ck INFO "Kernel" "$(uname -r 2>/dev/null) $(uname -m 2>/dev/null)"
+
+	if [ -f /usr/sbin/helper.sh ] && type am_get_webui_page >/dev/null 2>&1; then
+		ck OK "Merlin API" "addon API presente (helper.sh)" "addon API present (helper.sh)"
+	else
+		ck FAIL "Merlin API" "manca: serve Asuswrt-Merlin 384.15 o successivo (il firmware ASUS originale non va)" \
+			"missing: needs Asuswrt-Merlin 384.15 or later (stock ASUS firmware will not work)"
+	fi
+	case "$_b" in
+		3006.*) ck OK "Version" "famiglia 3006, quella provata" "3006 family, the tested one" ;;
+		388.*|386.*) ck WARN "Version" "$_b: dovrebbe funzionare, ma non e' stato provato" "$_b: should work, but it has not been tested" ;;
+		*) ck WARN "Version" "${_b:-?}: non provato" "${_b:-?}: not tested" ;;
+	esac
+
+	if [ -d /jffs ] && [ -w /jffs ]; then
+		if [ "$(nvram get jffs2_scripts 2>/dev/null)" = "1" ]; then ck OK "JFFS" "/jffs scrivibile, script personalizzati attivi" "/jffs writable, custom scripts enabled"
+		else ck WARN "JFFS" "script personalizzati spenti: install li accende" "custom scripts disabled: install turns them on"; fi
+	else
+		ck FAIL "JFFS" "/jffs mancante o non scrivibile" "/jffs missing or not writable"
+	fi
+	if [ -r /proc/net/nf_conntrack ]; then ck OK "conntrack" "/proc/net/nf_conntrack"
+	else ck FAIL "conntrack" "/proc/net/nf_conntrack non leggibile" "/proc/net/nf_conntrack not readable"; fi
+	ck_bin awk "awk" FAIL "gli script non funzionano" "the scripts will not run"
+
+	_p="$(nvram get wan0_proto 2>/dev/null)"
+	case "$_p" in pppoe|pptp|l2tp) _w="$(nvram get wan0_pppoe_ifname 2>/dev/null)" ;; *) _w="$(nvram get wan0_ifname 2>/dev/null)" ;; esac
+	if [ -n "$_w" ] && [ -d "/sys/class/net/$_w" ]; then ck OK "WAN" "$_w (${_p:-?})"
+	else ck WARN "WAN" "interfaccia di wan0 non trovata (${_w:-vuota}, ${_p:-?})" "wan0 interface not found (${_w:-empty}, ${_p:-?})"; fi
+	set -- $(nvram get wans_dualwan 2>/dev/null)
+	if [ -n "$2" ] && [ "$2" != "none" ]; then
+		ck WARN "Dual WAN" "attiva ($1 + $2): gli addon usano solo la prima WAN (wan0)" "enabled ($1 + $2): the add-ons use the first WAN only (wan0)"
+	fi
+}
+
+# Avviso IPv6 attivo: $1 italiano, $2 inglese (cosa non funziona su IPv6)
+ck_v6() {
+	case "$(nvram get ipv6_service 2>/dev/null)" in ''|disabled) ;; *) ck WARN "IPv6" "$1" "$2" ;; esac
+}
+
+ck_end() {
+	echo
+	if [ "$CK_FAIL" -gt 0 ]; then
+		ck_t "Risultato: NON compatibile (problemi bloccanti: $CK_FAIL, avvisi: $CK_WARN)" "Result: NOT compatible (blocking problems: $CK_FAIL, warnings: $CK_WARN)"
+	elif [ "$CK_WARN" -gt 0 ]; then
+		ck_t "Risultato: compatibile, avvisi: $CK_WARN (righe con !!)" "Result: compatible, warnings: $CK_WARN (lines marked !!)"
+	else
+		ck_t "Risultato: compatibile" "Result: compatible"
+	fi
+	# il router provato, senza problemi: niente invito ad aprire una issue
+	case "$CK_FAIL$CK_WARN:$CK_MODEL" in
+		00:GT-AX11000_[Pp][Rr][Oo]) ;;
+		*) ck_t "Router diverso dal GT-AX11000 Pro o qualcosa non va? Incolla questo risultato in una issue: $CK_ISSUES" \
+			"Router other than the GT-AX11000 Pro, or something wrong? Paste this output in an issue: $CK_ISSUES" ;;
+	esac
+	[ "$CK_FAIL" -eq 0 ]
+}
+
+# Prova una qdisc per un istante su lo (che di solito non ne ha): argomenti = la qdisc
+ck_qdisc() {
+	tc qdisc add dev lo root handle 1: "$@" 2>/dev/null || return 1
+	tc qdisc del dev lo root 2>/dev/null
+	return 0
+}
+
+do_check() {
+	echo "Game Mode $VERSION check"
+	ck_common
+	load_env
+	ck_bin iptables "iptables" FAIL "niente marchi sul traffico" "no traffic marks"
+	ck_ipt m set
+	ck_ipt m connmark
+	ck_ipt j CONNMARK
+	ck_ipt j MARK
+	ck_bin ipset "ipset" FAIL "niente liste dei server di gioco" "no game server lists"
+	ck_bin tc "tc" FAIL "niente code" "no queues"
+	# la prova su lo si fa solo se lo non ha gia' una sua coda
+	if ! have tc; then :
+	elif tc qdisc show dev lo 2>/dev/null | grep -qv 'noqueue'; then
+		ck INFO "HTB" "lo ha gia' una coda: prova saltata" "lo already has a queue: test skipped"
+	else
+		if ck_qdisc htb; then ck OK "HTB" "ok"
+		else ck FAIL "HTB" "il kernel non ha HTB: niente code" "the kernel has no HTB: no queues"; fi
+		# stesso ordine di leaf(): fq_codel, altrimenti sfq
+		if ck_qdisc fq_codel; then ck OK "fq_codel" "ok"
+		elif ck_qdisc sfq; then ck WARN "fq_codel" "assente: si usa sfq, meno efficace" "missing: sfq is used instead, less effective"
+		else ck FAIL "fq_codel" "ne' fq_codel ne' sfq" "neither fq_codel nor sfq"; fi
+	fi
+	if [ -d "/sys/class/net/$LAN_IF" ]; then ck OK "LAN" "$LAN_IF"
+	else ck FAIL "LAN" "interfaccia $LAN_IF non trovata" "interface $LAN_IF not found"; fi
+
+	hw_detect
+	_ctf="$(nvram get ctf_disable 2>/dev/null)"
+	if [ -n "$FC_BIN$RN_BIN" ]; then
+		ck OK "HW accel" "Broadcom HND (${FC_BIN:+fc }${RN_BIN:+runner}): Game Mode la spegne e la riaccende" \
+			"Broadcom HND (${FC_BIN:+fc }${RN_BIN:+runner}): Game Mode turns it off and on"
+	elif have archer; then
+		ck WARN "HW accel" "Archer: Game Mode non sa spegnerla, il traffico accelerato salta le code" \
+			"Archer: Game Mode cannot turn it off, accelerated traffic skips the queues"
+	elif [ -n "$_ctf" ] && [ "$_ctf" != "1" ]; then
+		ck WARN "HW accel" "CTF (router non HND): Game Mode non sa spegnerla; spegni NAT Acceleration (LAN > Switch Control)" \
+			"CTF (non-HND router): Game Mode cannot turn it off; disable NAT Acceleration (LAN > Switch Control)"
+	else
+		ck OK "HW accel" "nessuna accelerazione attiva trovata" "no active acceleration found"
+	fi
+	if qos_on; then
+		ck WARN "QoS" "la QoS del router e' accesa: Game Mode non parte finche' non la spegni" \
+			"the router QoS is on: Game Mode will not start until you turn it off"
+	else
+		ck OK "QoS" "spenta" "off"
+	fi
+	ck_v6 "attivo: il traffico IPv6 resta nella classe Normale" "enabled: IPv6 traffic stays in the Normal class"
+	ck_end
+}
+
 # per i test: caricare le funzioni senza eseguire nulla
 [ -n "$GM_SOURCE" ] && return 0
 
@@ -923,6 +1098,7 @@ case "$1" in
 	restart)    stop_daemon; start_daemon ;;
 	daemon)     run_daemon ;;
 	status)     do_status ;;
+	check)      do_check ;;
 	on)         set_mode always ;;
 	auto)       set_mode auto ;;
 	off)        set_mode off ;;
@@ -932,7 +1108,7 @@ case "$1" in
 		esac
 		;;
 	*)
-		echo "Uso: $0 {install|uninstall|start|stop|restart|status|remount|on|auto|off}"
+		echo "Uso: $0 {install|uninstall|start|stop|restart|status|check|remount|on|auto|off}"
 		exit 1
 		;;
 esac

@@ -1,6 +1,6 @@
 # Geo-Filter for Asuswrt-Merlin
 
-NetDuma-style geo-filter for the GT-AX11000 Pro (Asuswrt-Merlin 3006.102.x).
+NetDuma-style geo-filter, tested on the GT-AX11000 Pro (Asuswrt-Merlin 3006.102.x). On other routers run `geofilter.sh check` first: see [Compatibility](../README.md#compatibility).
 It limits online matches to servers and players within a radius of your home.
 
 ![Geo-Filter](../docs/screenshots/geofilter-top.png)
@@ -70,6 +70,7 @@ Only `geofilter.sh` and `geofilter.asp` go on the router.
 | Command | Effect |
 |---|---|
 | `sh /jffs/addons/geofilter/geofilter.sh status` | Shows the status |
+| `... check` | Checks that the router has what Geo-Filter needs (changes no settings) |
 | `... restart` | Reloads the settings and clears the blocks |
 | `... flush` | Unblocks all hosts |
 | `... stop` / `start` | Stops or starts the filter |
