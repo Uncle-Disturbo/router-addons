@@ -9,7 +9,7 @@
 #                  status | check | remount | clear
 # =====================================================================
 
-VERSION="1.4.2"
+VERSION="1.4.3"
 # NM_*: percorsi alternativi, usati solo dai test in locale
 ADDON_DIR="${NM_ADDON:-/jffs/addons/netmon}"
 SCRIPT_PATH="$ADDON_DIR/netmon.sh"
@@ -44,7 +44,8 @@ MATCH_MIN_SECS=60       # partite piu' brevi non finiscono nello storico
 SAT_PCT=60              # % della linea oltre cui un lag e' "linea satura" (bufferbloat)
 BAD_N=3                 # ping alti consecutivi che aprono un evento di lag
 GOOD_N=5                # ping normali consecutivi che lo chiudono
-HOP_FAILS=5             # ping persi di fila al salto prima di cercarne un altro
+HOP_FAILS=20            # misure di fila senza risposta dal salto prima di cercarne un altro
+                        # (i router di dorsale limitano le risposte: ~1 su 2 va a vuoto)
 LT_IDLE=30              # s tra i ping all'ultimo server quando non c'e' una partita
 
 [ -f /usr/sbin/helper.sh ] && . /usr/sbin/helper.sh
@@ -76,6 +77,7 @@ AWK_JSON='
 function num(x) { return (x == "-" || x == "x" || x == "?" || x == "") ? "null" : x + 0 }
 function rtt(x) { return (x == "-") ? -1 : num(x) }
 function str(x) { return (x == "-" || x == "?" || x == "") ? "null" : "\"" x "\"" }
+function hop(x) { sub(/@.*/, "", x); return x }
 function place(x) { if (x == "?" || x == "-" || x == "") return "null"; gsub(/_/, " ", x); sub(/,/, ", ", x); return "\"" x "\"" }
 '
 # Tabella DHCP: v4() scarta le righe "duid" e i lease IPv6; lname() tiene solo
@@ -194,17 +196,40 @@ refresh_gw_bg() {
 # ---------------------------------------------------------------------
 #  Misure (nel giro di ogni secondo: niente processi in piu' del necessario)
 # ---------------------------------------------------------------------
+# $1 = IP da pingare (uscita in p.$2), oppure "IP@TTL": salto del percorso verso
+# $3, misurato con un traceroute di un solo salto (risponde anche chi ignora il
+# ping), con 3 sonde: si tiene la piu' bassa. Il salto non si aspetta: i router
+# di dorsale lasciano spesso senza risposta tutte le sonde per un po', e ognuna
+# fermerebbe il giro per 1 s. La risposta va in h.$2 ("time=N ms") e si legge
+# all'intervallo dopo.
 ping_bg() {
 	[ -n "$1" ] || return 0
-	ping -c 1 -W 1 "$1" > "$TMP_DIR/p.$2" 2>/dev/null &
-	PING_PIDS="$PING_PIDS $!"
+	case "$1" in
+		*@*)
+			(
+				_r="$(traceroute -n -f "${1#*@}" -m "${1#*@}" -q 3 -w 1 "$3" 2>/dev/null |
+					awk '$1 ~ /^[0-9]+$/ { for (i = 2; i < NF; i++) if ($(i + 1) == "ms" && $i ~ /^[0-9.]+$/ && (m == "" || $i < m + 0)) m = $i }
+						END { if (m != "") print "time=" m " ms" }')"
+				[ -n "$_r" ] && echo "$_r" > "$TMP_DIR/h.$2.new" && mv -f "$TMP_DIR/h.$2.new" "$TMP_DIR/h.$2"
+			) & ;;
+		*)
+			ping -c 1 -W 1 "$1" > "$TMP_DIR/p.$2" 2>/dev/null &
+			PING_PIDS="$PING_PIDS $!" ;;
+	esac
 }
 
 # RTT con un decimale dall'uscita di ping ($1 = nome, $2 = IP pingato):
-# "x" se non c'era nulla da pingare, "-" se non ha risposto.
+# "x" se non c'era nulla da pingare, "-" se non ha risposto. Per un salto
+# (IP@TTL) l'ultima risposta arrivata, "x" se nessuna: un salto che tace non
+# e' un pacchetto perso (limita le risposte), si conta solo in HOP_FAILS.
 ping_result() {
 	RTT="x"
 	[ -n "$2" ] || return 0
+	_pf="$TMP_DIR/p.$1"
+	case "$2" in
+		*@*) [ -f "$TMP_DIR/h.$1" ] || return 0
+			_pf="$TMP_DIR/h.$1.r"; mv -f "$TMP_DIR/h.$1" "$_pf" ;;
+	esac
 	RTT="-"
 	while read -r _l; do
 		case "$_l" in
@@ -216,7 +241,7 @@ ping_result() {
 				esac
 				return 0 ;;
 		esac
-	done < "$TMP_DIR/p.$1"
+	done < "$_pf"
 }
 
 # byte WAN e uptime in centesimi di secondo, senza processi esterni
@@ -363,6 +388,7 @@ update_match() {
 		if [ "$_ip" != "$MATCH_IP" ]; then
 			finish_match
 			MATCH_IP="$_ip"; MATCH_SINCE="$NOW"; MATCH_PINGOK=0; MATCH_TRIES=0; MATCH_CITY=""; MATCH_HOP=""; MATCH_HFAIL=0
+			rm -f "$TMP_DIR/h.mt"      # misura al salto della partita precedente
 			log "Partita rilevata: server $_ip ($_src)"
 		fi
 		MATCH_SRC="$_src"; MATCH_SEEN="$NOW"
@@ -388,7 +414,7 @@ update_match() {
 
 # Dopo un riavvio: l'ultimo server dello storico partite (MATCHES: $2 fine,
 # $3 ip, $4 citta', $5 ping medio o "-" se mai misurato, $12 salto misurato).
-# LAST_HOP: "" = risponde lui al ping, IP = ultimo salto che risponde,
+# LAST_HOP: "" = risponde lui al ping, IP@TTL = ultimo salto che risponde,
 # "?" = da cercare, "-" = nessun salto risponde
 load_last_server() {
 	LAST_IP=""; LAST_HOP=""; LAST_PLACE="null"; LAST_END=0
@@ -397,19 +423,21 @@ load_last_server() {
 	is_ip "$2" || return 0
 	LAST_END="$1"; LAST_IP="$2"
 	LAST_PLACE="$(to_place "$3")"
-	if is_ip "$5"; then
+	if hop_ok "$5"; then
 		LAST_HOP="$5"
 		[ -s "$TMP_DIR/hop.$2" ] || echo "$5" > "$TMP_DIR/hop.$2"
-	elif [ "$4" = "-" ]; then
-		LAST_HOP="?"
+	elif [ "$4" = "-" ] || is_ip "$5"; then
+		LAST_HOP="?"      # mai misurato, o salto del formato vecchio (solo IP): si ricerca
 	fi
 }
 
-# Server che blocca il ping: si misura l'ultimo salto del percorso (traceroute)
-# che risponde al ping. Esclusi reti private, gateway e primo salto pubblico
-# (il router del provider: un ping di pochi ms non direbbe nulla del server).
-# In background (~20-40 s): il risultato va in hop.<ip>: il server stesso se
-# ora risponde, "-" se nessun salto risponde (si riprova dopo 10 minuti).
+# Server che blocca il ping: si misura l'ultimo salto del percorso che risponde
+# al traceroute, con un traceroute di un solo salto (molti router di dorsale
+# rispondono al traceroute ma non al ping: misurare il salto piu' vicino che
+# risponde al ping darebbe pochi ms anche per un server lontano). Esclusi reti
+# private, gateway e primo salto pubblico (il router del provider).
+# In background (~20 s): il risultato va in hop.<ip> come IP@TTL; il server
+# stesso se ora risponde, "-" se nessun salto risponde (si riprova dopo 10 minuti).
 hop_search() {
 	_hf="$TMP_DIR/hop.$1"
 	[ -f "$_hf" ] && return 0
@@ -419,13 +447,12 @@ hop_search() {
 		if ping -c 2 -W 1 "$1" 2>/dev/null | grep -q "time="; then
 			_h="$1"
 		else
-			for _c in $(traceroute -n -w 1 -q 1 -m 20 "$1" 2>/dev/null | awk -v gw="$GW_IP" -v srv="$1" '
-				$2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && $2 !~ /^(10|127)\./ && $2 !~ /^192\.168\./ &&
+			_c="$(traceroute -n -w 1 -q 1 -m 20 "$1" 2>/dev/null | awk -v gw="$GW_IP" -v srv="$1" '
+				$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && $2 !~ /^(10|127)\./ && $2 !~ /^192\.168\./ &&
 				$2 !~ /^172\.(1[6-9]|2[0-9]|3[01])\./ && $2 !~ /^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\./ {
-					if (++n > 1 && $2 != gw && $2 != srv) l = $2 " " l }
-				END { print l }'); do
-				if ping -c 2 -W 1 "$_c" 2>/dev/null | grep -q "time="; then _h="$_c"; break; fi
-			done
+					if (++n > 1 && $2 != gw && $2 != srv) l = $2 "@" $1 }
+				END { print l }')"
+			hop_ok "$_c" && _h="$_c"
 		fi
 		echo "$_h" > "$_hf.new"; mv -f "$_hf.new" "$_hf"
 	) &
@@ -446,11 +473,22 @@ expire() {
 	if [ -d "$1" ]; then rmdir "$1" 2>/dev/null; else rm -f "$1"; fi
 }
 
-# Salto gia' trovato per $1: HOP = IP, "-" se nessuno, vuoto se la ricerca e' in corso
+# salto misurabile: IP@TTL (TTL da 1 a 30)
+hop_ok() {
+	case "$1" in *@*) ;; *) return 1 ;; esac
+	case "${1#*@}" in ''|*[!0-9]*) return 1 ;; esac
+	[ "${1#*@}" -ge 1 ] && [ "${1#*@}" -le 30 ] && is_ip "${1%@*}"
+}
+
+# Salto gia' trovato per $1: HOP = IP@TTL, $1 se ora risponde lui, "-" se
+# nessuno, vuoto se la ricerca e' in corso. Un file del formato vecchio (solo
+# l'IP del salto, misurato col ping) si toglie: si ricerca subito.
 hop_read() {
 	HOP=""
-	[ -s "$TMP_DIR/hop.$1" ] && read -r HOP < "$TMP_DIR/hop.$1"
-	[ "$HOP" = "-" ] || is_ip "$HOP" || HOP=""
+	[ -s "$TMP_DIR/hop.$1" ] || return 0
+	read -r HOP < "$TMP_DIR/hop.$1"
+	[ "$HOP" = "-" ] || [ "$HOP" = "$1" ] || hop_ok "$HOP" && return 0
+	HOP=""; hop_forget "$1"
 }
 
 # Traceroute verso un server, chiesto dalla pagina (clic sul riquadro "Server
@@ -656,7 +694,7 @@ build_events_js() {
 
 build_matches_js() {
 	JS_MATCHES="$(tail -n 50 "$MATCHES" | awk "$AWK_JSON"'
-	{ printf "%s[%d,%d,\"%s\",%s,%s,%s,%s,%s,%s,%s,%d,%s]", (NR > 1 ? "," : ""), $1, $2, $3, place($4), num($5), num($6), num($7), num($8), num($9), num($10), $11, str($12) }')"
+	{ printf "%s[%d,%d,\"%s\",%s,%s,%s,%s,%s,%s,%s,%d,%s]", (NR > 1 ? "," : ""), $1, $2, $3, place($4), num($5), num($6), num($7), num($8), num($9), num($10), $11, str(hop($12)) }')"
 }
 
 build_devices_js() {
@@ -676,14 +714,14 @@ write_status() {
 			_np=0; match_noping && _np=1
 			# hop: IP del salto misurato, "-" se nessun salto risponde, "" se da cercare
 			printf '"match":{"ip":"%s","city":%s,"src":"%s","since":%s,"noping":%s,"hop":"%s"},' \
-				"$MATCH_IP" "$MATCH_PLACE" "$MATCH_SRC" "$MATCH_SINCE" "$_np" "$MATCH_HOP"
+				"$MATCH_IP" "$MATCH_PLACE" "$MATCH_SRC" "$MATCH_SINCE" "$_np" "${MATCH_HOP%@*}"
 		else
 			printf '"match":null,'
 		fi
 		if [ -n "$LAST_IP" ]; then
 			case "$R_LT" in -) _lr=-1 ;; [0-9]*) _lr="$R_LT" ;; *) _lr=null ;; esac
 			printf '"last":{"ip":"%s","city":%s,"end":%s,"rtt":%s,"hop":"%s"},' \
-				"$LAST_IP" "${LAST_PLACE:-null}" "${LAST_END:-0}" "$_lr" "$LAST_HOP"
+				"$LAST_IP" "${LAST_PLACE:-null}" "${LAST_END:-0}" "$_lr" "${LAST_HOP%@*}"
 		else
 			printf '"last":null,'
 		fi
@@ -766,7 +804,7 @@ do_pings() {
 		_mt=""
 		is_hop "$MATCH_HOP" && { _mt="$MATCH_HOP"; _hop=1; }
 	fi
-	ping_bg "$_mt" mt
+	ping_bg "$_mt" mt "$MATCH_IP"
 	# ultimo server (o il suo salto): solo se ora non c'e' niente da misurare.
 	# Senza partita basta un ping ogni LT_IDLE secondi (niente ping continui per giorni)
 	_lt=""
@@ -777,7 +815,7 @@ do_pings() {
 			fi
 		fi
 	fi
-	ping_bg "$_lt" lt
+	ping_bg "$_lt" lt "$LAST_IP"
 	# solo i ping: la ricerca della citta' del server (curl) non deve fermare il giro
 	# shellcheck disable=SC2086
 	[ -n "$PING_PIDS" ] && wait $PING_PIDS
@@ -795,19 +833,22 @@ do_pings() {
 		esac
 	else
 		# salto che non risponde piu' (percorso cambiato, limite ICMP): se ne cerca un altro
-		case "$R_MT" in -) MATCH_HFAIL=$((MATCH_HFAIL + 1)) ;; *) MATCH_HFAIL=0 ;; esac
+		case "$R_MT" in [0-9]*) MATCH_HFAIL=0 ;; *) MATCH_HFAIL=$((MATCH_HFAIL + 1)) ;; esac
 		if [ "$MATCH_HFAIL" -ge "$HOP_FAILS" ]; then
-			log "Il salto $MATCH_HOP verso $MATCH_IP non risponde piu': ne cerco un altro"
+			log "Il salto ${MATCH_HOP%@*} verso $MATCH_IP non risponde piu': ne cerco un altro"
 			hop_forget "$MATCH_IP"; MATCH_HOP=""; MATCH_HFAIL=0
 		fi
 	fi
 	if [ -n "$_lt" ]; then
-		ping_result lt "$_lt"; R_LT="$RTT"; LT_TIME="$NOW"
+		ping_result lt "$_lt"; LT_TIME="$NOW"
 		if is_hop "$LAST_HOP"; then
-			case "$R_LT" in -) LT_HFAIL=$((LT_HFAIL + 1)) ;; *) LT_HFAIL=0 ;; esac
+			# il riquadro tiene l'ultima misura finche' il salto non risponde di nuovo
+			case "$RTT" in [0-9]*) R_LT="$RTT"; LT_HFAIL=0 ;; *) LT_HFAIL=$((LT_HFAIL + 1)) ;; esac
 			if [ "$LT_HFAIL" -ge "$HOP_FAILS" ]; then
 				hop_forget "$LAST_IP"; LAST_HOP="?"; LT_HFAIL=0; R_LT="x"
 			fi
+		else
+			R_LT="$RTT"
 		fi
 	fi
 	return 0

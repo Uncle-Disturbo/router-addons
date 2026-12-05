@@ -10,7 +10,7 @@ It tells you **when** ping rises, **by how much**, **why** and **who** in the ho
   (1.1.1.1) and to the game server; packets lost in the last minute; download and
   upload with the share of the line in use.
 - **Game server tile**: the ping to the match server. If the server blocks ping, the router
-  measures the **last hop of the route that answers ping** instead (value shown with `~`).
+  measures the **last hop of the route that answers traceroute** instead (value shown with `~`).
   When there is no match it shows the **last server played**, with its live ping (or its hop's),
   city and when the match was.
   **Click the tile** to open a traceroute to the server: the hops appear one at a time, with
@@ -88,11 +88,13 @@ if you know it, the **line speed**, then click **Apply**.
 ## Limits
 - Many game servers (for example Warzone's on Azure) **block ping**: if the server does not
   answer the first 10 pings (3 with an interval longer than 1 s), the router stops pinging it,
-  runs a traceroute in the background (20-40 s) and from then on pings the **last public hop of
-  the route that answers ping**. The tile, the chart, the CSV and the match history then show
+  runs a traceroute in the background (about 20 s) and from then on measures the **last public
+  hop of the route that answers traceroute**, with a one-hop traceroute each interval (as light
+  as a ping; many backbone routers answer traceroute but not ping, and the closest hop that
+  answers ping can be thousands of km before the server). The tile, the chart, the CSV and the match history then show
   that hop's ping, marked `~` in the tile and the match history: it is a little lower than the
   real ping to the server, but it moves with it. The ISP's own routers (the gateway and the first
-  public hop) are never used. A new hop is searched after 5 lost pings in a row or after a day;
+  public hop) are never used. A new hop is searched after 5 lost probes in a row or after a day;
   if no hop answers, the latency is "not measured" (not "lost") and the search is retried
   after 10 minutes.
 - The traceroute stops after 20 hops (about 20 s at most). Servers that block ping usually do
