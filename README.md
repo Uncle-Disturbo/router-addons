@@ -6,7 +6,7 @@ Each add-on gets its own page in the router's web interface, under the **Game** 
 | Add-on | What it does |
 |---|---|
 | [**Geo-Filter**](geofilter/) | Only lets you play on servers and with players within a set distance of your home |
-| [**Line Monitor**](netmon/) | Measures ping, jitter and packet loss every second, records every lag spike and tells you its cause |
+| [**Line Monitor**](netmon/) | Measures ping, jitter and packet loss (every second, or at the interval you choose), records every lag spike and tells you its cause |
 | [**Game Mode**](gamemode/) | Sends game packets ahead of downloads, streaming and updates from other devices |
 
 The add-ons work on their own, but they work better together. Line Monitor and Game Mode use the match server that Geo-Filter detects, and Game Mode can use the line speed you set in Line Monitor.
@@ -56,7 +56,7 @@ More details: [geofilter/README.md](geofilter/README.md)
 
 **How it works**
 
-1. Every second the router pings three targets: your **ISP gateway**, the **Internet** (1.1.1.1 by default) and the **game server** you are playing on. It also reads how much download and upload the line is using.
+1. Every second (or every 5, 30, 60 or 120 seconds, if you choose a longer **ping interval**) the router pings three targets: your **ISP gateway**, the **Internet** (1.1.1.1 by default) and the **game server** you are playing on. Many game servers, such as Warzone's, do not answer ping: then the router finds the last hop of the route that does and measures that instead (shown with `~`). It also reads how much download and upload the line is using, every second.
 2. Every 5 seconds it checks which device in the house is using the line, and how much.
 3. When the Internet ping rises more than 30 ms (adjustable) above normal for at least 3 seconds, it records a **lag event** with its cause:
 
@@ -72,6 +72,7 @@ More details: [geofilter/README.md](geofilter/README.md)
 - The devices using the line right now.
 - The lag events, each with its cause, the busiest device at the time and whether you were in a match.
 - A diagnosis of the last 24 hours, with a suggested fix.
+- The game server tile: with no match in progress it shows the last server you played on. **Click it** for a live traceroute to the server.
 - Your matches: server, duration, average/min/max ping, jitter, packet loss.
 - A 1 / 6 / 24 hour history, plus a "when is the line worst" chart that shows the best and worst hour to play.
 - A 24-hour CSV export.
@@ -145,7 +146,8 @@ All three add-ons run as **root** and start automatically at every boot.
 
 **Line Monitor**
 
-- It pings the ISP gateway, 1.1.1.1 (or the target you choose) and the match server once a second.
+- It pings the ISP gateway, 1.1.1.1 (or the target you choose) and the match server once a second, or at the ping interval you choose.
+- When the match server does not answer ping, it runs a `traceroute` in the background (at most about once a day per server, or after 5 lost pings) and pings the last hop that answers. It also runs a `traceroute` when you click the game server tile.
 - It writes to JFFS about once an hour, plus once per lag event or match.
 - It sends the match server's IP to ip-api.com, only when Geo-Filter has not already located it.
 
