@@ -8,7 +8,7 @@
 #                     status | flush
 # =====================================================================
 
-VERSION="1.6.6"
+VERSION="1.6.8"
 ADDON_DIR="/jffs/addons/geofilter"
 SCRIPT_PATH="$ADDON_DIR/geofilter.sh"
 PAGE_SRC="$ADDON_DIR/geofilter.asp"
@@ -669,7 +669,9 @@ start_daemon() {
 	# lock atomico: due avvii ravvicinati (Applica premuto due volte, eventi
 	# simultanei) non devono lanciare due daemon
 	# lock rimasto da un avvio interrotto (piu' vecchio di 1 minuto): si toglie
-	find "$TMP_DIR" -maxdepth 1 -name start.lock -mmin +1 -exec rmdir {} \; 2>/dev/null
+	# (date -r: il find del router non ha -mmin ne' -maxdepth)
+	_m="$(date -r "$TMP_DIR/start.lock" +%s 2>/dev/null)" &&
+		[ $(($(date +%s) - _m)) -gt 60 ] && rmdir "$TMP_DIR/start.lock" 2>/dev/null
 	mkdir "$TMP_DIR/start.lock" 2>/dev/null || return 0
 	if ! daemon_running; then
 		nohup sh "$SCRIPT_PATH" daemon >/dev/null 2>&1 &

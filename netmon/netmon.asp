@@ -43,11 +43,26 @@
 .nm-rng:hover { color: #fff; }
 .nm-rng.on { background: var(--ctl-on); border-color: var(--accent); color: #fff; }
 table.nm-t td, table.nm-t th { text-align: center; padding: 4px; }
+/* tabella partite: 10 righe visibili, le altre con la barra di scorrimento (altezza da renderMatches) */
+.nm-scroll { position: relative; overflow-y: auto; }
+.nm-scroll thead th { position: sticky; top: 0; z-index: 1; background: #4D595D; }
 .nm-advice { background: #2b373b; border-left: 3px solid #00e1ff; border-radius: 4px; padding: 8px 10px; color: #FFF; margin: 8px 0; line-height: 1.5; }
 .nm-pill { display: inline-block; padding: 1px 6px; border-radius: 8px; font-size: 11px; color: #FFF; }
 .nm-meter { display: inline-block; height: 4px; background: var(--dn); border-radius: 2px; vertical-align: middle; }
 .nm-note { color: #FFCC00; font-size: 12px; }
 .nm-empty { color: #9fb3b9; padding: 10px; text-align: center; }
+/* riquadro "Server partita" cliccabile (traceroute) e finestra del traceroute */
+.nm-click { cursor: pointer; }
+.nm-click:hover { outline: 1px solid #00e1ff; }
+.nm-trc { float: right; font-size: 10px; text-transform: none; letter-spacing: 0; color: #00e1ff; }
+.nm-modal { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0,0,0,.55); z-index: 9999;
+  display: flex; align-items: flex-start; justify-content: center; padding-top: 80px; }
+.nm-modal-box { background: #2b373b; border: 1px solid #6b8fa3; border-radius: 10px; padding: 6px 16px 14px; width: 560px;
+  max-width: calc(100vw - 32px); max-height: calc(100vh - 120px); overflow: auto; color: #FFF; }
+.nm-modal-box tr.nm-last td { color: #2ecc71; font-weight: bold; }
+.nm-spin { display: inline-block; width: 10px; height: 10px; border: 2px solid #00e1ff; border-right-color: transparent;
+  border-radius: 50%; vertical-align: -1px; animation: nm-spin .8s linear infinite; }
+@keyframes nm-spin { to { transform: rotate(360deg); } }
 </style>
 <style id="ax-skin">
 /* Arteria skin: the look of Arteria (https://github.com/IfSugar/arteria), so these pages and Arteria's
@@ -105,6 +120,10 @@ table.nm-t td, table.nm-t th { text-align: center; padding: 4px; }
 /* tiles: Arteria's cards, the colour on the number */
 .ax .gm-tiles, .ax .nm-tiles { gap: 12px; margin: 12px 0; }
 .ax .gm-tile, .ax .nm-tile { background: var(--surface); border: 1px solid var(--line) !important; border-radius: 12px; padding: 12px 14px; min-height: 0; color: var(--ink); }
+.ax .nm-trc { color: var(--accent); }
+.ax .nm-tile.nm-click:hover { border-color: var(--accent) !important; outline: 0; }
+.ax .nm-modal-box { background: var(--surface); border-color: var(--line); color: var(--ink); }
+.ax .nm-spin { border-color: var(--accent); border-right-color: transparent; }
 .ax .gm-tile .l, .ax .nm-tile .l { font-size: 10.5px; line-height: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .ax .gm-tile .v, .ax .nm-tile .v { font-size: 24px; line-height: 28px; font-weight: 700; margin: 6px 0 2px 0; }
 .ax .gm-tile .v small, .ax .nm-tile .v small { font-size: 12px; font-weight: 400; color: var(--muted); }
@@ -135,8 +154,8 @@ table.nm-t td, table.nm-t th { text-align: center; padding: 4px; }
 	background: var(--tile) !important; color: var(--muted) !important; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 .ax table.FormTable > tbody > tr > th { color: var(--ink-2) !important; font-weight: 600; text-align: left; vertical-align: top; padding-top: 12px !important; }
 .ax table.FormTable_table > tbody > tr:hover > td { background: rgba(255,255,255,.035) !important; }
-.ax .gm-scroll { border-radius: 12px; }
-.ax .gm-scroll thead th { background: var(--tile) !important; }
+.ax .gm-scroll, .ax .nm-scroll { border-radius: 12px; }
+.ax .gm-scroll thead th, .ax .nm-scroll thead th { background: var(--tile) !important; }
 .ax .gm-modes label, .ax .gm-prof, .ax .gf-devices label { color: var(--ink); }
 /* the firmware paints every span in a FormTable cell yellow on grey (form_style.css): not here */
 .ax table.FormTable td span, .ax table.FormTable_table td span:not(.gm-meter):not(.nm-meter):not(.gm-meter > span) { background-color: transparent !important; }
@@ -194,10 +213,15 @@ var NM_EN = {
 	s_target: "Internet target", s_target_h: "Always-reachable IP used to measure the line (1.1.1.1 Cloudflare, 8.8.8.8 Google).",
 	s_gw: "ISP gateway", s_gw_h: "<b>auto</b> = first hop outside your home (if the router is behind a modem, the hop after the modem).",
 	s_thr: "Lag threshold", s_thr_u: "ms above idle ping",
+	s_ivl: "Ping interval", s_ivl_h: "How often to ping the gateway, the Internet and the game server. Longer intervals send less " +
+		"traffic but react later: a lag event opens after 3 high pings.",
+	iv1: "every second", iv5: "every 5 seconds", iv30: "every 30 seconds", iv60: "every minute", iv120: "every 2 minutes",
+	tr_title: "Route to", tr_close: "Close",
 	s_speed: "Line speed", s_speed_h: "0 = estimated from the peak seen in the last 24 hours. Used to tell when the line is saturated.",
 	b_apply: "Apply", b_csv: "Download 24h CSV", b_csv1: "Download 1h CSV", tt_csv1: "Last hour, one row per second", b_clear: "Clear history",
-	note: "The router pings the gateway, the Internet and the game server once a second. Many game servers do not answer ping: " +
-		"in that case the \"Game server\" line stays empty and the Internet ping is what counts."
+	note: "The router pings the gateway, the Internet and the game server at the chosen interval. Many game servers do not answer ping: " +
+		"in that case the router measures the last hop of the route that answers (value with \"~\", a little lower than the real ping). " +
+		"Click the \"Game server\" tile to see the route (traceroute) to the server."
 };
 function applyLang() {
 	if (NM_IT) return;
@@ -205,11 +229,12 @@ function applyLang() {
 	[].forEach.call(document.querySelectorAll("[data-t]"), function (e) {
 		var t = NM_EN[e.getAttribute("data-t")];
 		if (t === undefined) return;
-		if (e.tagName === "INPUT") e.value = t; else e.innerHTML = t;
+		if (e.tagName === "INPUT") e.value = t; else if (e.tagName === "OPTION") e.text = t; else e.innerHTML = t;
 	});
 	[].forEach.call(document.querySelectorAll("[data-t-title]"), function (e) { e.title = NM_EN[e.getAttribute("data-t-title")] || e.title; });
 }
-var NM_URL = { status: "/user/netmon/status.js", hist: "/user/netmon/history.js", hourly: "/user/netmon/hourly.js", sec: "/user/netmon/seconds.js" };
+var NM_URL = { status: "/user/netmon/status.js", hist: "/user/netmon/history.js", hourly: "/user/netmon/hourly.js", sec: "/user/netmon/seconds.js",
+	trace: "/user/netmon/trace.js" };
 var NM_CAUSES = {
 	bloat_down: { t: LT("Linea satura in download", "Line saturated (download)"), c: "#e67e22" },
 	bloat_up:   { t: LT("Linea satura in upload", "Line saturated (upload)"), c: "#e74c3c" },
@@ -218,7 +243,7 @@ var NM_CAUSES = {
 };
 /* impostazioni: id del campo, chiave netmon_*, valore predefinito (gli stessi di setting() in netmon.sh) */
 var NM_FIELDS = [["nm_dev", "dev", ""], ["nm_target", "target", "1.1.1.1"], ["nm_gw", "gw", "auto"],
-                 ["nm_thr", "thr", "30"], ["nm_down", "down", "0"], ["nm_up", "up", "0"]];
+                 ["nm_thr", "thr", "30"], ["nm_down", "down", "0"], ["nm_up", "up", "0"], ["nm_ivl", "ivl", "1"]];
 var C = { gw: "#90a4ae", inet: "#00e1ff", match: "#ff9f43", down: "#2ecc71", up: "#b388ff", loss: "#e74c3c", grid: "#3d4a4f", text: "#93a9b1" };	/* grid and text: the skin's line and muted (axTheme sets the ROG ones) */
 var st = null, hist = null, hourly = null, names = {}, lastStatT = 0, lastStatChange = 0, histRange = 24, profDays = 7;
 var liveOn = { gw: true, inet: true, match: true, down: true, up: true };
@@ -349,7 +374,10 @@ Chart.prototype.draw = function () {
 		}
 		g.strokeStyle = s.color; g.lineWidth = s.width || 1.5; g.setLineDash(s.dash || []); g.beginPath();
 		s.data.forEach(function (p) {
-			if (p[1] === null || p[1] < 0) { prev = null; return; }
+			/* null = non misurato (es. secondi tra un ping e l'altro): la linea continua
+			   se il punto successivo arriva entro cfg.gap; un ping perso la interrompe */
+			if (p[1] === null) return;
+			if (p[1] < 0) { prev = null; return; }
 			if (prev === null || p[0] - prev > cfg.gap) g.moveTo(X(p[0]), Y(p[1])); else g.lineTo(X(p[0]), Y(p[1]));
 			prev = p[0];
 		});
@@ -436,6 +464,135 @@ function bwTile(s, id, label, k, cap) {
 		Math.round(p) + LT("% della linea (", "% of line (") + mbps(cap) + " Mbps" + (s.cap.auto ? LT(", stimata", ", estimated") : "") + ")", pctCls(p, s.sat || 60));
 }
 
+/* ultimo ping misurato della colonna k (dall'orario from in poi), null se nessuno */
+function lastPing(sm, k, from) {
+	for (var i = sm.length - 1; i >= 0 && sm[i][0] >= (from || 0); i--) if (sm[i][k] !== null) return sm[i][k];
+	return null;
+}
+/* ping con "~" quando e' misurato sull'ultimo salto del percorso, non sul server */
+function msHop(v, hop) { return v !== null && v >= 0 && hop ? "~" + ms(v) : ms(v); }
+/* salto davvero misurato: un IP (non "" = da cercare, "?" o "-" = nessun salto risponde) */
+function hopIP(h) { return h && h !== "?" && h !== "-" ? h : ""; }
+function hopNote(hop) {
+	return "<br><span title='" + LT("Il server blocca il ping: si misura l'ultimo salto del percorso (traceroute) che risponde. Il ping vero al server &egrave; un po' pi&ugrave; alto.",
+		"The server blocks ping: the last hop of the route (traceroute) that answers is measured instead. The real ping to the server is a bit higher.") + "'>~ " +
+		LT("ultimo salto che risponde: ", "last hop that answers: ") + esc(hop) + "</span>";
+}
+
+/* Riquadro "Server partita": il server della partita; se blocca il ping, l'ultimo
+   salto del percorso che risponde (m.hop, ping con "~"). Se non c'e' una partita
+   o il salto non e' ancora noto, l'ultimo server giocato (s.last, pingato dal
+   router: lui o il suo salto). Un clic apre il traceroute verso il server mostrato. */
+function renderServerTile(s, sx, thr) {
+	var m = s.match, L = s.last, label = LT("Server partita", "Game server"), val, sub, c = "nm-n", ip = null;
+	var gf = m && m.src === "geofilter" ? LT(" &middot; da Geo-Filter", " &middot; from Geo-Filter") : "";
+	function place(x) { return x.city ? " &middot; " + esc(x.city) : ""; }
+	var mh = m ? hopIP(m.hop) : "";
+	/* stato del server della partita che blocca il ping, prima del ping al salto */
+	var mwait = m && m.hop === "-" ? LT(" non risponde al ping (nemmeno i salti del percorso)", " does not answer ping (nor do the hops of the route)")
+		: LT(" non risponde al ping: cerco il percorso&hellip;", " does not answer ping: tracing the route&hellip;");
+	if (m && (!m.noping || mh)) {
+		var v = lastPing(s.samples, 3, m.since);
+		val = msHop(v, mh); c = cls(v, sx.min, thr); ip = m.ip;
+		sub = esc(m.ip) + place(m) + " &middot; jitter " + f1(sx.jit, "ms") + gf + (mh ? hopNote(mh) : "");
+	} else if (L && (!m || L.ip !== m.ip)) {
+		var lh = hopIP(L.hop);
+		label += " &middot; " + LT("ultimo", "last");
+		ip = m ? m.ip : L.ip;
+		if (L.hop === "?") val = "<small>" + LT("cerco il percorso&hellip;", "tracing the route&hellip;") + "</small>";
+		else if (L.hop === "-") val = "<small>" + LT("non risponde al ping", "does not answer ping") + "</small>";
+		else { val = msHop(L.rtt, lh); c = L.rtt === null ? "nm-n" : cls(L.rtt, 0, thr); }
+		sub = (m ? esc(m.ip) + mwait + "<br>" : "") +
+			esc(L.ip) + place(L) + LT(" &middot; partita ", " &middot; match ") + dayhm(L.end) + (lh ? hopNote(lh) : "");
+	} else if (m) {
+		val = "<small>" + LT("non risponde al ping", "does not answer ping") + "</small>"; ip = m.ip;
+		sub = esc(m.ip) + place(m) + gf + (m.hop === "-" ? "" : "<br>" + LT("cerco il percorso&hellip;", "tracing the route&hellip;"));
+	} else {
+		val = "<small>" + LT("nessuna partita", "no match") + "</small>";
+		sub = s.dev ? LT("dispositivo ", "device ") + devName(s.dev) : LT("imposta il dispositivo da gioco qui sotto", "set the gaming device below");
+	}
+	if (ip) label += "<span class='nm-trc'>tracert &rsaquo;</span>";
+	tile("nm_t_mt", label, val, sub, c + (ip ? " nm-click" : ""));
+	var e = el("nm_t_mt");
+	e.setAttribute("data-ip", ip || "");
+	e.title = ip ? LT("Clic: percorso (traceroute) verso ", "Click: route (traceroute) to ") + ip : "";
+}
+
+/* ------------------------------------------------------------------
+   Traceroute: l'IP viaggia nel nome dell'evento (restart_netmontrace_<ip>),
+   senza salvare impostazioni; il router scrive trace.js un salto alla volta.
+   La richiesta si ricorda in sessionStorage: se la pagina si ricarica
+   dopo l'invio del modulo, la finestra si riapre da sola.
+   ------------------------------------------------------------------ */
+var traceGen = 0, TRACE_MS = 45000;
+function startTrace(ip) {
+	if (!isIP(ip)) return;
+	var req = { ip: ip, rt: st ? st.time : 0, pc: Date.now() };
+	try { sessionStorage.setItem("nm_trace", JSON.stringify(req)); } catch (e) {}
+	pollTrace(req);
+	var gen = traceGen;
+	submitSettings("restart_netmontrace_" + ip, true, function (err) {
+		if (gen !== traceGen) return;     /* finestra chiusa o richiesta piu' nuova */
+		traceGen++;
+		try { sessionStorage.removeItem("nm_trace"); } catch (e) {}
+		el("nm_trace_state").innerHTML = err === "login"
+			? LT("Sessione del router scaduta: ricarica la pagina, accedi e riprova.", "The router session has expired: reload the page, log in and try again.")
+			: LT("Il router non ha accettato la richiesta: ricarica la pagina e riprova.", "The router did not accept the request: reload the page and try again.");
+	});
+}
+function pollTrace(req) {
+	var gen = ++traceGen;              /* una richiesta piu' nuova o la chiusura fermano questo giro */
+	showTrace(req.ip, null, false);
+	function next(t) {
+		if (Date.now() - req.pc < TRACE_MS) setTimeout(poll, 1000);
+		else showTrace(req.ip, t, true);
+	}
+	function poll() {
+		if (gen !== traceGen) return;
+		loadScript(NM_URL.trace, function () {
+			if (gen !== traceGen) return;
+			var t = window.nm_trace, mine = t && t.ip === req.ip && t.time >= req.rt - 3;
+			if (mine) showTrace(req.ip, t, false);
+			if (mine && t.done) { try { sessionStorage.removeItem("nm_trace"); } catch (e) {} return; }
+			next(mine ? t : null);
+		}, function () { if (gen === traceGen) next(null); });
+	}
+	poll();
+}
+function showTrace(ip, t, timedOut) {
+	el("nm_trace").style.display = "";
+	el("nm_trace_ip").innerHTML = esc(ip);
+	var rows = t && t.hops.length ? t.hops.map(function (h) {
+		var last = h[1] === ip;
+		return "<tr" + (last ? " class='nm-last'" : "") + "><td>" + h[0] + "</td><td style='text-align:left'>" + (h[1] ? esc(h[1]) : "* * *") +
+			(h[3] ? sub(h[3]) : "") + "</td><td>" + ms(h[2]) + "</td></tr>";
+	}).join("") : "";
+	var state;
+	if (t && t.done) {
+		var arrived = t.hops.some(function (h) { return h[1] === ip; });
+		state = arrived ? LT("Arrivato al server in ", "Reached the server in ") + t.hops.length + LT(" salti.", " hops.")
+			: LT("Il server non risponde al traceroute: l'ultimo salto visibile &egrave; il punto pi&ugrave; vicino che si pu&ograve; misurare.",
+				"The server does not answer traceroute: the last visible hop is the closest point that can be measured.");
+	} else if (timedOut) {
+		state = LT("Nessuna risposta dal router entro 45 s: forse &egrave; gi&agrave; in corso un altro traceroute. Riprova tra poco.",
+			"No answer from the router within 45 s: another traceroute may already be running. Try again shortly.");
+	} else {
+		state = "<span class='nm-spin'></span> " + LT("Traceroute in corso (fino a 20 salti, circa 20 s)&hellip;", "Traceroute running (up to 20 hops, about 20 s)&hellip;");
+	}
+	el("nm_trace_body").innerHTML = rows || "<tr><td colspan='3' class='nm-empty'>&hellip;</td></tr>";
+	el("nm_trace_state").innerHTML = state;
+}
+function closeTrace() {
+	traceGen++;
+	el("nm_trace").style.display = "none";
+	try { sessionStorage.removeItem("nm_trace"); } catch (e) {}
+}
+function resumeTrace() {
+	var req = null;
+	try { req = JSON.parse(sessionStorage.getItem("nm_trace") || "null"); } catch (e) {}
+	if (req && req.ip && Date.now() - req.pc < TRACE_MS) pollTrace(req);
+}
+
 function render(s) {
 	st = s;
 	names = {};
@@ -452,25 +609,19 @@ function render(s) {
 	if (s.match) badges += " <span class='nm-stat nm-game'>&#127918; " + LT("In partita da ", "In a match for ") + dur(s.time - s.match.since) + "</span>";
 	el("nm_daemon").innerHTML = badges;
 
-	var sm = s.samples, last = sm.length ? sm[sm.length - 1] : [0, null, null, null, 0, 0], lastMin = sm.slice(-60);
-	function col(k) { return lastMin.map(function (r) { return r[k]; }); }
-	var sg = stats(col(1)), si = stats(col(2)), sx = stats(col(3)), thr = s.thr;
-	tile("nm_t_gw", LT("Gateway provider", "ISP gateway"), ms(last[1]),
+	/* con un intervallo di ping > 1 s i secondi senza ping valgono null: i riquadri
+	   mostrano l'ultimo ping misurato, le statistiche coprono almeno 10 ping */
+	var sm = s.samples, win = (s.ivl || 1) >= 30 ? 300 : 60, recent = sm.filter(function (r) { return r[0] > s.time - win; });
+	function col(k) { return recent.map(function (r) { return r[k]; }); }
+	var sg = stats(col(1)), si = stats(col(2)), sx = stats(col(3)), thr = s.thr, pg = lastPing(sm, 1), pi = lastPing(sm, 2);
+	tile("nm_t_gw", LT("Gateway provider", "ISP gateway"), ms(pg),
 		(s.gw ? esc(s.gw) + (s.gwauto ? " (auto)" : "") : LT("non trovato", "not found")) + " &middot; base " + (s.base.gw || "&ndash;") + " ms &middot; jitter " + f1(sg.jit, "ms"),
-		cls(last[1], s.base.gw, thr));
-	tile("nm_t_in", "Internet (" + esc(s.target) + ")", ms(last[2]),
-		"base " + (s.base.inet || "&ndash;") + " ms &middot; jitter " + f1(si.jit, "ms"), cls(last[2], s.base.inet, thr));
-	if (s.match) {
-		tile("nm_t_mt", LT("Server partita", "Game server"), s.match.noping ? "<small>" + LT("non risponde al ping", "does not answer ping") + "</small>" : ms(last[3]),
-			esc(s.match.ip) + (s.match.city ? " &middot; " + esc(s.match.city) : "") + " &middot; jitter " + f1(sx.jit, "ms") +
-			(s.match.src === "geofilter" ? LT(" &middot; da Geo-Filter", " &middot; from Geo-Filter") : ""),
-			s.match.noping ? "nm-n" : cls(last[3], sx.min, thr));
-	} else {
-		tile("nm_t_mt", LT("Server partita", "Game server"), "<small>" + LT("nessuna partita", "no match") + "</small>",
-			s.dev ? LT("dispositivo ", "device ") + devName(s.dev) : LT("imposta il dispositivo da gioco qui sotto", "set the gaming device below"), "nm-n");
-	}
-	var lossM = s.match && !s.match.noping ? sx.loss : null;
-	tile("nm_t_loss", LT("Pacchetti persi (1 min)", "Packet loss (1 min)"), si.loss === null ? "&ndash;" : si.loss.toFixed(1) + " <small>%</small>",
+		cls(pg, s.base.gw, thr));
+	tile("nm_t_in", "Internet (" + esc(s.target) + ")", ms(pi),
+		"base " + (s.base.inet || "&ndash;") + " ms &middot; jitter " + f1(si.jit, "ms"), cls(pi, s.base.inet, thr));
+	renderServerTile(s, sx, thr);
+	var lossM = s.match && (!s.match.noping || hopIP(s.match.hop)) ? sx.loss : null, wl = win / 60 + " min";
+	tile("nm_t_loss", LT("Pacchetti persi (", "Packet loss (") + wl + ")", si.loss === null ? "&ndash;" : si.loss.toFixed(1) + " <small>%</small>",
 		"Internet" + (lossM !== null ? LT(" &middot; partita ", " &middot; match ") + f1(lossM, "%") : "") + " &middot; gateway " + f1(sg.loss, "%"),
 		lossCls(si.loss === null ? null : Math.max(si.loss, lossM || 0)));
 	bwTile(s, "nm_t_dn", "Download", 4, s.cap.down);
@@ -493,7 +644,7 @@ function renderLive(s) {
 	function ser(k, div) { return sm.map(function (r) { return [r[0], div ? r[k] / div : r[k]]; }); }
 	var t1 = sm[sm.length - 1][0];
 	liveChart.set({
-		t0: t1 - 300, t1: t1, xstep: 60, xfmt: hm, tipfmt: hms, right: true, gap: 6,
+		t0: t1 - 300, t1: t1, xstep: 60, xfmt: hm, tipfmt: hms, right: true, gap: Math.max(6, (s.ivl || 1) * 2 + 1),
 		thr: s.base.inet ? s.base.inet + s.thr : 0,
 		series: [
 			{ label: "Internet", data: ser(2), color: C.inet, width: 2, lossMarks: true, hidden: !liveOn.inet },
@@ -512,15 +663,17 @@ function renderHistory() {
 	box.style.display = "none";
 	var t1 = m[m.length - 1][0] + 60, t0 = t1 - histRange * 3600;
 	m = m.filter(function (r) { return r[0] >= t0; });
-	function ser(k, div) { return m.map(function (r) { return [r[0], r[k] === null ? null : (div ? r[k] / div : r[k])]; }); }
+	/* minuto senza ping riusciti ma con pacchetti persi (lk = colonna dei persi): -1 interrompe la linea,
+	   null (non misurato) invece la fa unire */
+	function ser(k, div, lk) { return m.map(function (r) { return [r[0], r[k] === null ? (lk && r[lk] > 0 ? -1 : null) : (div ? r[k] / div : r[k])]; }); }
 	histChart.set({
 		t0: t0, t1: t1, xstep: histRange <= 1 ? 600 : (histRange <= 6 ? 3600 : 3 * 3600), xfmt: hm, tipfmt: dayhm, right: true, gap: 130,
 		thr: st && st.base.inet ? st.base.inet + st.thr : 0,
 		series: [
-			{ label: LT("Internet medio", "Internet avg"), data: ser(4), color: C.inet, width: 2 },
-			{ label: LT("Internet massimo", "Internet max"), data: ser(5), color: "rgba(0,225,255,.45)", width: 1, dash: [3, 3] },
+			{ label: LT("Internet medio", "Internet avg"), data: ser(4, 0, 7), color: C.inet, width: 2 },
+			{ label: LT("Internet massimo", "Internet max"), data: ser(5, 0, 7), color: "rgba(0,225,255,.45)", width: 1, dash: [3, 3] },
 			{ label: LT("Gateway medio", "Gateway avg"), data: ser(2), color: C.gw },
-			{ label: LT("Server partita", "Game server"), data: ser(8), color: C.match, width: 2 },
+			{ label: LT("Server partita", "Game server"), data: ser(8, 0, 10), color: C.match, width: 2 },
 			{ label: LT("Persi", "Loss"), data: ser(7), color: C.loss, bars: true },
 			{ label: LT("Download medio", "Download avg"), data: ser(11, 1000), color: C.down, axis: "R", fill: "rgba(46,204,113,.15)", width: 1 }
 		]
@@ -596,19 +749,34 @@ function renderEvents(s) {
 	}).join("");
 }
 
+/* 10 partite visibili: l'altezza del riquadro arriva alla fine della decima riga
+   (le righe con la citta' sono piu' alte), le altre si vedono scorrendo */
+var MATCH_ROWS = 10;
+function fitMatches() {
+	var wrap = el("nm_matches_wrap"), rows = el("nm_matches").rows, n = rows.length;
+	el("nm_matches_n").innerHTML = n > MATCH_ROWS ? LT("ultime ", "last ") + MATCH_ROWS + LT(" &middot; scorri per le altre ", " &middot; scroll for ") + (n - MATCH_ROWS) + LT("", " more") : "";
+	if (n <= MATCH_ROWS) { wrap.style.maxHeight = ""; return; }
+	/* offsetTop conta dall'inizio della tabella (intestazione compresa) e non
+	   dipende dallo scorrimento: la posizione scelta dall'utente resta */
+	var r = rows[MATCH_ROWS - 1], h = r.offsetTop + r.offsetHeight;
+	if (h > 0) wrap.style.maxHeight = h + "px";
+}
+window.addEventListener("resize", function () { if (el("nm_matches_wrap")) fitMatches(); });
 function renderMatches(s) {
 	var tb = el("nm_matches");
-	if (!s.matches.length) { tb.innerHTML = "<tr><td colspan='8' class='nm-empty'>" + LT("Nessuna partita registrata (servono il dispositivo da gioco e almeno 1 minuto di partita)",
+	if (!s.matches.length) { el("nm_matches_n").innerHTML = ""; tb.innerHTML = "<tr><td colspan='8' class='nm-empty'>" + LT("Nessuna partita registrata (servono il dispositivo da gioco e almeno 1 minuto di partita)",
 		"No matches recorded (needs the gaming device and at least 1 minute of play)") + "</td></tr>"; return; }
-	tb.innerHTML = s.matches.slice(-15).reverse().map(function (m) {
+	tb.innerHTML = s.matches.slice().reverse().map(function (m) {
 		return "<tr><td>" + dayhm(m[0]) + "</td><td>" + dur(m[1] - m[0]) + "</td><td>" + esc(m[2]) + (m[3] ? sub(m[3]) : "") + "</td>" +
-			"<td>" + (m[4] === null ? "<span title='" + LT("Il server blocca il ping: la latenza verso di lui non si pu&ograve; misurare. Ping verso Internet durante la partita: ",
+			"<td>" + (m[4] !== null && m[11] ? "<b title='" + LT("Il server blocca il ping: valori misurati sull'ultimo salto del percorso che risponde (", "The server blocks ping: values measured on the last hop of the route that answers (") +
+				esc(m[11]) + ")'>~" + Math.round(m[4]) + " ms</b>" : m[4] === null ? "<span title='" + LT("Il server blocca il ping: la latenza verso di lui non si pu&ograve; misurare. Ping verso Internet durante la partita: ",
 				"The server blocks ping, so its latency cannot be measured. Internet ping during the match: ") +
 				(m[9] === null ? "&ndash;" : Math.round(m[9]) + " ms") + "'>" + LT("non risponde al ping", "no ping reply") + "</span>" : "<b>" + Math.round(m[4]) + " ms</b>") + "</td>" +
 			"<td>" + (m[5] === null ? "&ndash;" : Math.round(m[5]) + "&ndash;" + Math.round(m[6]) + " ms") + "</td>" +
 			"<td>" + f1(m[7], "ms") + "</td><td>" + f1(m[8], "%") + "</td>" +
 			"<td>" + (m[10] ? "<span style='color:var(--bad)'>" + m[10] + "</span>" : "0") + "</td></tr>";
 	}).join("");
+	fitMatches();
 }
 
 function renderAdvice(s) {
@@ -673,7 +841,32 @@ function applySettings() {
 	NM_FIELDS.forEach(function (f) { custom_settings["netmon_" + f[1]] = v[f[1]]; });
 	submitSettings("restart_netmon");
 }
-function submitSettings(actionScript) {
+/* quiet: solo l'evento (es. traceroute), senza salvare impostazioni. Va in
+   background (XHR): la risposta di start_apply.htm non viene eseguita, quindi
+   niente schermata di attesa che resta aperta e niente ricarica della pagina
+   (che chiuderebbe la finestra del traceroute). Il router esegue l'evento lo stesso.
+   onFail("login" | "error"): sessione scaduta (torna la pagina di accesso) o errore */
+function submitSettings(actionScript, quiet, onFail) {
+	if (quiet) {
+		var f = { current_page: "", next_page: "", group_id: "", modified: "0", action_mode: "apply", action_wait: "0",
+			first_time: "", action_script: actionScript, preferred_lang: document.form.preferred_lang.value,
+			firmver: document.form.firmver.value, amng_custom: "" };
+		var body = Object.keys(f).map(function (k) { return k + "=" + encodeURIComponent(f[k]); }).join("&");
+		var x = new XMLHttpRequest();
+		x.open("POST", "/start_apply.htm", true);
+		x.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+		if (onFail) {
+			x.onload = function () {
+				/* senza sessione httpd risponde con un rimando a /Main_Login.asp (la risposta
+				   normale di start_apply.htm nomina Main_Login solo in un controllo) */
+				if (/location\.href\s*=\s*['"]\/Main_Login/.test(x.responseText || "")) onFail("login");
+				else if (x.status !== 200) onFail("error");
+			};
+			x.onerror = function () { onFail("error"); };
+		}
+		x.send(body);
+		return;
+	}
 	el("amng_custom").value = JSON.stringify(custom_settings);
 	document.form.action_script.value = actionScript;
 	document.form.current_page.value = window.location.pathname.substring(1);
@@ -759,6 +952,8 @@ function initial() {
 	NM_FIELDS.forEach(function (f) { el(f[0]).value = gs(f[1], f[2]); });
 	liveChart = new Chart("nm_live", 230);
 	histChart = new Chart("nm_hist", 200);
+	el("nm_t_mt").onclick = function () { var ip = this.getAttribute("data-ip"); if (ip) startTrace(ip); };
+	resumeTrace();
 	loadStatus(); loadHistory(); loadHourly();
 	setInterval(loadHistory, 60000);
 	setInterval(loadHourly, 600000);
@@ -843,11 +1038,13 @@ il router registra un <b>evento di lag</b>, ne indica la causa e il dispositivo 
 <tbody id="nm_events"></tbody>
 </table>
 
-<div class="nm-h" data-t="h_matches">Partite</div>
+<div class="nm-h"><span data-t="h_matches">Partite</span> <span class="r" id="nm_matches_n"></span></div>
+<div id="nm_matches_wrap" class="nm-scroll">
 <table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable_table nm-t">
-<tr><th data-t="start">Inizio</th><th data-t="duration">Durata</th><th>Server</th><th data-t="avgping">Ping medio</th><th>Min&ndash;Max</th><th>Jitter</th><th data-t="loss">Persi</th><th>Lag</th></tr>
+<thead><tr><th data-t="start">Inizio</th><th data-t="duration">Durata</th><th>Server</th><th data-t="avgping">Ping medio</th><th>Min&ndash;Max</th><th>Jitter</th><th data-t="loss">Persi</th><th>Lag</th></tr></thead>
 <tbody id="nm_matches"></tbody>
 </table>
+</div>
 
 <div class="nm-h"><span data-t="h_hist">Storico</span>
 	<span class="r" id="nm_rng">
@@ -908,6 +1105,18 @@ il router registra un <b>evento di lag</b>, ne indica la causa e il dispositivo 
 		&uarr; <input type="text" id="nm_up" class="input_6_table" maxlength="5" onchange="markDirty();"> Mbps
 		<div class="nm-legend" data-t="s_speed_h">0 = stimata dal massimo visto nelle ultime 24 ore. Serve a capire quando la linea &egrave; satura.</div></td>
 </tr>
+<tr>
+	<th data-t="s_ivl">Intervallo dei ping</th>
+	<td><select id="nm_ivl" class="input_option" onchange="markDirty();">
+			<option value="1" data-t="iv1">ogni secondo</option>
+			<option value="5" data-t="iv5">ogni 5 secondi</option>
+			<option value="30" data-t="iv30">ogni 30 secondi</option>
+			<option value="60" data-t="iv60">ogni minuto</option>
+			<option value="120" data-t="iv120">ogni 2 minuti</option>
+		</select>
+		<div class="nm-legend" data-t="s_ivl_h">Ogni quanto fare il ping a gateway, Internet e server della partita. Con intervalli lunghi il
+		router manda meno traffico ma si accorge dei lag pi&ugrave; tardi: un evento di lag inizia dopo 3 ping alti.</div></td>
+</tr>
 </table>
 <div class="apply_gen">
 	<input type="button" class="button_gen" value="Applica" data-t="b_apply" onclick="applySettings();">
@@ -915,8 +1124,20 @@ il router registra un <b>evento di lag</b>, ne indica la causa e il dispositivo 
 	<input type="button" class="button_gen" value="Scarica CSV 24h" data-t="b_csv" onclick="downloadCSV();">
 	<input type="button" class="button_gen" value="Azzera storico" data-t="b_clear" onclick="clearHistory();">
 </div>
-<div class="nm-note" style="margin-top:8px" data-t="note">Il router fa un ping al secondo verso gateway, Internet e server della partita. Molti server di gioco non
-rispondono al ping: in quel caso la riga "Server partita" resta vuota e conta il ping verso Internet.</div>
+<div class="nm-note" style="margin-top:8px" data-t="note">Il router fa un ping verso gateway, Internet e server della partita con l'intervallo scelto. Molti server di gioco non
+rispondono al ping: in quel caso il router misura l'ultimo salto del percorso che risponde (valore con "~", un po' pi&ugrave; basso del ping vero).
+Clicca sul riquadro "Server partita" per vedere il percorso (traceroute) verso il server.</div>
+<div class="nm-modal" id="nm_trace" style="display:none" onclick="if (event.target === this) closeTrace();">
+	<div class="nm-modal-box">
+		<div class="nm-h"><span data-t="tr_title">Percorso verso</span> <span id="nm_trace_ip"></span>
+			<span class="r"><input type="button" class="nm-rng" value="Chiudi" data-t="tr_close" onclick="closeTrace();"></span></div>
+		<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable_table nm-t">
+		<tr><th>#</th><th style="text-align:left">IP</th><th>Ping</th></tr>
+		<tbody id="nm_trace_body"></tbody>
+		</table>
+		<div class="nm-legend" id="nm_trace_state" style="margin-top:8px"></div>
+	</div>
+</div>
 <div class="ax-credit" id="ax_credit"></div>
 </div>
 </td></tr></table>

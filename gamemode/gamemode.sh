@@ -21,7 +21,7 @@
 #                    status | remount | on | auto | off
 # =====================================================================
 
-VERSION="1.0.10"
+VERSION="1.0.11"
 # GM_*: percorsi alternativi, usati solo dai test in locale
 ADDON_DIR="${GM_ADDON:-/jffs/addons/gamemode}"
 SCRIPT_PATH="$ADDON_DIR/gamemode.sh"
@@ -695,7 +695,9 @@ daemon_running() {
 
 start_daemon() {
 	mkdir -p "$TMP_DIR"
-	find "$TMP_DIR" -maxdepth 1 -name start.lock -mmin +1 -exec rmdir {} \; 2>/dev/null
+	# (date -r: il find del router non ha -mmin ne' -maxdepth)
+	_m="$(date -r "$TMP_DIR/start.lock" +%s 2>/dev/null)" &&
+		[ $(($(date +%s) - _m)) -gt 60 ] && rmdir "$TMP_DIR/start.lock" 2>/dev/null
 	mkdir "$TMP_DIR/start.lock" 2>/dev/null || return 0
 	if ! daemon_running; then
 		nohup sh "$SCRIPT_PATH" daemon >/dev/null 2>&1 &
