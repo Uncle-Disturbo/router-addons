@@ -72,7 +72,9 @@ More details: [geofilter/README.md](geofilter/README.md)
 - The devices using the line right now.
 - The lag events, each with its cause, the busiest device at the time and whether you were in a match.
 - A diagnosis of the last 24 hours, with a suggested fix.
-- The game server tile: with no match in progress it shows the last server you played on. **Click it** for a live traceroute to the server.
+- The game server tile: with no match in progress it shows the last server you played on. **Click it** for a live traceroute to the server:
+
+  ![Line Monitor traceroute](docs/screenshots/netmon-trace.png)
 - Your matches: server, duration, average/min/max ping, jitter, packet loss.
 - A 1 / 6 / 24 hour history, plus a "when is the line worst" chart that shows the best and worst hour to play.
 - A 24-hour CSV export.

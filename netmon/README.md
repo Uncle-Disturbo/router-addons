@@ -15,6 +15,8 @@ It tells you **when** ping rises, **by how much**, **why** and **who** in the ho
   city and when the match was.
   **Click the tile** to open a traceroute to the server: the hops appear one at a time, with
   their ping and, when Geo-Filter knows it, their city.
+
+  ![Traceroute to the game server](../docs/screenshots/netmon-trace.png)
 - **Chart of the last 5 minutes**: the three ping lines and the bandwidth, lost packets
   (red marks) and the lag threshold. Click the legend to hide a line.
 - **Devices using the line now**: who is downloading or uploading and at what speed.
